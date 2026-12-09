@@ -83,18 +83,20 @@ function verifyGeneratorVersion(source) {
   }
 }
 
-function verifySpecSha256(source) {
+function verifySpecSha256(source, specPath = vendoredSpec) {
   const expected = source.sha256;
   if (!expected) {
     fail("contract/SOURCE.json is missing sha256.");
   }
-  if (!fs.existsSync(vendoredSpec)) {
-    fail(`Vendored spec not found: contract/v1.yaml`);
+  if (!fs.existsSync(specPath)) {
+    fail(`OpenAPI spec not found: ${path.relative(root, specPath)}`);
   }
-  const actual = sha256File(vendoredSpec);
+  const actual = sha256File(specPath);
   if (actual !== expected) {
+    const label =
+      specPath === vendoredSpec ? "Vendored spec" : "Spec";
     fail(
-      `Vendored spec sha256 mismatch.\n  expected: ${expected}\n  actual:   ${actual}`,
+      `${label} sha256 mismatch.\n  expected: ${expected}\n  actual:   ${actual}`,
     );
   }
 }
@@ -106,12 +108,9 @@ function generate(spec = vendoredSpec) {
 function check(opts = {}) {
   const source = loadSource();
   const spec = opts.spec ?? vendoredSpec;
-  const outputOnly = Boolean(opts.spec);
 
   verifyGeneratorVersion(source);
-  if (!outputOnly) {
-    verifySpecSha256(source);
-  }
+  verifySpecSha256(source, spec);
 
   if (!fs.existsSync(outFile)) {
     fail(`Committed types missing: ${path.relative(root, outFile)}`);
