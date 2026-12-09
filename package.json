@@ -22,7 +22,9 @@
     "test:node": "npm run test -w @newtalaria/node",
     "test:react": "npm run test -w @newtalaria/react",
     "test:nextjs": "npm run test -w @newtalaria/nextjs",
-    "clean": "npm run clean --workspaces --if-present"
+    "clean": "npm run clean --workspaces --if-present",
+    "contract:generate": "node scripts/contract-types.mjs generate",
+    "contract:check": "node scripts/contract-types.mjs check"
   },
   "engines": {
     "node": ">=18"
