@@ -29,3 +29,18 @@ jobs:
         run: npm run build
       - name: Test
         run: npm run test -w ${{ matrix.workspace }}
+
+  contract-types:
+    name: contract-types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Contract drift check
+        run: npm run contract:check
+      - name: Core contract typecheck
+        run: npx tsc -p packages/core/tsconfig.json --noEmit
