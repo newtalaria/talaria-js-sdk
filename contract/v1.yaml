@@ -1,0 +1,4460 @@
+"openapi": "3.1.0"
+"info":
+  "title": "Talaria Public REST API"
+  "version": "1.1.0"
+  "description": "Organisation REST API. Auth: Bearer tal_org_ tokens with ApiTokenScope `read` / `read:project:<uuid>` (reads) or `write` / `write:project:<uuid>` (writes). Updates and deletes require If-Match with the resource ISO-8601 updatedAt (mismatch → 409). Errors are RFC 9457 application/problem+json. Cursor pagination. Bounded MCP filters. Read-only SQL via POST /api/v1/query/sql (envelope tables, server-enforced scope)."
+"servers":
+  - "url": "https://api.newtalaria.com"
+"security":
+  - "orgToken": []
+"components":
+  "securitySchemes":
+    "orgToken":
+      "type": "http"
+      "scheme": "bearer"
+      "bearerFormat": "tal_org_"
+  "schemas":
+    "Problem":
+      "type": "object"
+      "required":
+        - "type"
+        - "title"
+        - "status"
+        - "detail"
+        - "code"
+        - "requestId"
+      "properties":
+        "type":
+          "type": "string"
+          "description": "Stable type URI (https://newtalaria.com/docs/reference/errors#<code>)."
+        "title":
+          "type": "string"
+        "status":
+          "type": "integer"
+        "detail":
+          "type": "string"
+        "code":
+          "type": "string"
+          "description": "Stable lower_snake_case identifier clients branch on."
+        "requestId":
+          "type": "string"
+          "description": "Correlation id (also sent as request-id header)."
+        "instance":
+          "type": "string"
+          "description": "Request path that produced the error."
+        "errors":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/ProblemError"
+        "retryAfterSeconds":
+          "type": "integer"
+          "description": "Seconds until retry is appropriate (rate limits)."
+    "ProblemError":
+      "type": "object"
+      "required":
+        - "field"
+        - "message"
+      "additionalProperties": false
+      "properties":
+        "field":
+          "type": "string"
+        "message":
+          "type": "string"
+    "Organization":
+      "type": "object"
+      "required":
+        - "id"
+        - "name"
+        - "slug"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "name":
+          "type": "string"
+        "slug":
+          "type": "string"
+    "Project":
+      "type": "object"
+      "required":
+        - "id"
+        - "organizationId"
+        - "name"
+        - "slug"
+        - "description"
+        - "isActive"
+        - "createdAt"
+        - "updatedAt"
+        - "hasSlackWebhookUrl"
+        - "hasAlertWebhookUrl"
+        - "hasAlertWebhookSecret"
+        - "hasPagerDutyRoutingKey"
+        - "hasTeamsWebhookUrl"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "organizationId":
+          "type": "string"
+        "name":
+          "type": "string"
+        "slug":
+          "type": "string"
+        "description":
+          "type":
+            - "string"
+            - "null"
+        "isActive":
+          "type": "boolean"
+        "createdAt":
+          "type": "string"
+          "format": "date-time"
+        "updatedAt":
+          "type": "string"
+          "format": "date-time"
+        "hasSlackWebhookUrl":
+          "type": "boolean"
+        "hasAlertWebhookUrl":
+          "type": "boolean"
+        "hasAlertWebhookSecret":
+          "type": "boolean"
+        "hasPagerDutyRoutingKey":
+          "type": "boolean"
+        "hasTeamsWebhookUrl":
+          "type": "boolean"
+    "ProjectList":
+      "type": "object"
+      "required":
+        - "projects"
+      "additionalProperties": false
+      "properties":
+        "projects":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Project"
+    "ReportSpec":
+      "type": "object"
+      "required":
+        - "signal"
+        - "projectId"
+      "additionalProperties": false
+      "properties":
+        "signal":
+          "type": "string"
+          "enum":
+            - "issues"
+            - "events"
+            - "traces"
+            - "logs"
+            - "metrics"
+        "projectId":
+          "type": "string"
+        "from":
+          "type": "string"
+          "format": "date-time"
+        "to":
+          "type": "string"
+          "format": "date-time"
+        "environment":
+          "type": "string"
+        "search":
+          "type": "string"
+          "maxLength": 200
+        "status":
+          "type": "string"
+          "enum":
+            - "open"
+            - "resolved"
+            - "ignored"
+        "level":
+          "type": "string"
+          "enum":
+            - "trace"
+            - "debug"
+            - "info"
+            - "warning"
+            - "error"
+            - "fatal"
+        "q":
+          "type": "string"
+        "traceId":
+          "type": "string"
+        "resourceId":
+          "type": "string"
+          "description": "Unsigned decimal log resource id."
+        "serviceName":
+          "type": "string"
+        "eventName":
+          "type": "string"
+        "scopeName":
+          "type": "string"
+        "severityMin":
+          "type": "string"
+          "description": "Inclusive LogSeverity band for logs. Wins over level."
+          "enum":
+            - "unspecified"
+            - "trace"
+            - "debug"
+            - "info"
+            - "warn"
+            - "error"
+            - "fatal"
+        "issueId":
+          "type": "string"
+        "userId":
+          "type": "string"
+        "sessionId":
+          "type": "string"
+        "release":
+          "type": "string"
+        "route":
+          "type": "string"
+        "errorsOnly":
+          "type": "boolean"
+        "metricName":
+          "type": "string"
+        "aggregation":
+          "type": "string"
+          "enum":
+            - "avg"
+            - "sum"
+            - "min"
+            - "max"
+            - "last"
+        "limit":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 100
+          "default": 50
+        "cursor":
+          "type": "string"
+    "QuerySpec":
+      "type": "object"
+      "required":
+        - "signal"
+        - "time"
+      "additionalProperties": false
+      "properties":
+        "signal":
+          "type": "string"
+          "enum":
+            - "spans"
+            - "events"
+            - "logs"
+            - "metric_points"
+            - "analytics_events"
+            - "uptime_results"
+            - "errors"
+        "time":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "from":
+              "type": "string"
+              "format": "date-time"
+            "to":
+              "type": "string"
+              "format": "date-time"
+            "relative":
+              "type": "string"
+              "description": "Lookback duration (e.g. 1h, 24h, 7d)."
+            "step":
+              "type": "string"
+              "description": "Bucket / rollup step. Required for relative time and time_bucket group_by."
+        "filter":
+          "type": "object"
+          "description": "Boolean tree or leaf comparison over envelope columns / attributes. Nested ops allowed."
+        "search":
+          "type": "string"
+          "maxLength": 1024
+          "description": "Search grammar (field:value, comparisons, AND/OR/NOT, quoted full-text). Parsed into filters; ANDed with filter when both are set."
+        "group_by":
+          "type": "array"
+          "maxItems": 8
+          "items":
+            "type": "object"
+            "additionalProperties": false
+            "properties":
+              "column":
+                "type": "string"
+              "attribute":
+                "type": "string"
+              "time_bucket":
+                "type": "boolean"
+        "aggregations":
+          "type": "array"
+          "maxItems": 16
+          "items":
+            "type": "object"
+            "additionalProperties": false
+            "required":
+              - "fn"
+            "properties":
+              "fn":
+                "type": "string"
+                "enum":
+                  - "count"
+                  - "sum"
+                  - "avg"
+                  - "min"
+                  - "max"
+                  - "p50"
+                  - "p90"
+                  - "p95"
+                  - "p99"
+                  - "uniq"
+              "field":
+                "type": "string"
+              "as":
+                "type": "string"
+        "order":
+          "type": "array"
+          "maxItems": 8
+          "items":
+            "type": "object"
+            "additionalProperties": false
+            "required":
+              - "field"
+            "properties":
+              "field":
+                "type": "string"
+              "dir":
+                "type": "string"
+                "enum":
+                  - "asc"
+                  - "desc"
+                "default": "asc"
+        "limit":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 1000
+          "default": 100
+        "cursor":
+          "type": "string"
+          "maxLength": 4096
+          "description": "Opaque keyset cursor from a prior page."
+    "QuerySqlRequest":
+      "type": "object"
+      "required":
+        - "sql"
+      "additionalProperties": false
+      "properties":
+        "sql":
+          "type": "string"
+          "description": "Single SELECT or WITH…SELECT over allow-listed envelope tables."
+        "params":
+          "type": "object"
+          "additionalProperties": true
+          "description": "Named parameter values for `{name:Type}` placeholders in sql."
+    "QueryFieldsResponse":
+      "type": "object"
+      "required":
+        - "signal"
+        - "columns"
+        - "aggregations"
+        - "groupBy"
+        - "attributeKeys"
+        - "searchSyntax"
+      "additionalProperties": false
+      "properties":
+        "signal":
+          "type": "string"
+          "enum":
+            - "spans"
+            - "events"
+            - "logs"
+            - "metric_points"
+            - "analytics_events"
+            - "uptime_results"
+            - "errors"
+        "columns":
+          "type": "array"
+          "items":
+            "type": "object"
+            "required":
+              - "name"
+              - "type"
+              - "description"
+            "additionalProperties": false
+            "properties":
+              "name":
+                "type": "string"
+              "type":
+                "type": "string"
+              "description":
+                "type": "string"
+        "aggregations":
+          "type": "array"
+          "items":
+            "type": "string"
+        "groupBy":
+          "type": "object"
+          "additionalProperties": true
+          "description": "Whether attribute / time_bucket group-by is allowed, plus rules."
+        "attributeKeys":
+          "type": "array"
+          "items":
+            "type": "string"
+          "description": "Top attribute keys recently observed for the scoped projects."
+        "searchSyntax":
+          "type": "string"
+          "description": "Short search-syntax cheat sheet."
+    "CreateProjectRequest":
+      "type": "object"
+      "required":
+        - "name"
+      "additionalProperties": false
+      "properties":
+        "name":
+          "type": "string"
+        "slug":
+          "type": "string"
+          "description": "Create identity. When omitted, derived from name. Idempotent: an existing org+slug returns the current project."
+        "description":
+          "type": "string"
+        "slackWebhookUrl":
+          "type": "string"
+          "writeOnly": true
+          "description": "Slack incoming webhook URL (never returned on read)."
+        "alertWebhookUrl":
+          "type": "string"
+          "writeOnly": true
+          "description": "Generic alert webhook URL (never returned on read)."
+        "alertWebhookSecret":
+          "type": "string"
+          "writeOnly": true
+          "description": "HMAC secret for alert webhooks (never returned on read)."
+        "pagerDutyRoutingKey":
+          "type": "string"
+          "writeOnly": true
+          "description": "PagerDuty routing key (never returned on read)."
+        "teamsWebhookUrl":
+          "type": "string"
+          "writeOnly": true
+          "description": "Microsoft Teams webhook URL (never returned on read)."
+    "UpdateProjectRequest":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "name":
+          "type": "string"
+        "slug":
+          "type": "string"
+        "description":
+          "type": "string"
+        "isActive":
+          "type": "boolean"
+        "slackWebhookUrl":
+          "type": "string"
+          "writeOnly": true
+          "description": "Slack incoming webhook URL (never returned on read)."
+        "alertWebhookUrl":
+          "type": "string"
+          "writeOnly": true
+          "description": "Generic alert webhook URL (never returned on read)."
+        "alertWebhookSecret":
+          "type": "string"
+          "writeOnly": true
+          "description": "HMAC secret for alert webhooks (never returned on read)."
+        "pagerDutyRoutingKey":
+          "type": "string"
+          "writeOnly": true
+          "description": "PagerDuty routing key (never returned on read)."
+        "teamsWebhookUrl":
+          "type": "string"
+          "writeOnly": true
+          "description": "Microsoft Teams webhook URL (never returned on read)."
+    "Alert":
+      "type": "object"
+      "required":
+        - "id"
+        - "projectId"
+        - "name"
+        - "description"
+        - "kind"
+        - "querySpec"
+        - "condition"
+        - "evaluationWindowSeconds"
+        - "evaluationIntervalSeconds"
+        - "notificationChannels"
+        - "enabled"
+        - "evaluationState"
+        - "lastEvaluatedAt"
+        - "lastFiredAt"
+        - "createdAt"
+        - "updatedAt"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "projectId":
+          "type": "string"
+        "name":
+          "type": "string"
+        "description":
+          "type":
+            - "string"
+            - "null"
+        "kind":
+          "type": "string"
+          "enum":
+            - "threshold"
+            - "absence"
+            - "zscore"
+        "querySpec":
+          "$ref": "#/components/schemas/QuerySpec"
+        "condition":
+          "$ref": "#/components/schemas/AlertCondition"
+        "evaluationWindowSeconds":
+          "type": "integer"
+        "evaluationIntervalSeconds":
+          "type": "integer"
+        "notificationChannels":
+          "type": "array"
+          "items":
+            "type": "string"
+            "enum":
+              - "email"
+              - "webhook"
+              - "slack"
+              - "pagerduty"
+              - "teams"
+        "enabled":
+          "type": "boolean"
+        "evaluationState":
+          "type":
+            - "object"
+            - "null"
+          "additionalProperties": false
+          "required":
+            - "state"
+            - "consecutiveTrue"
+          "properties":
+            "state":
+              "type": "string"
+              "enum":
+                - "ok"
+                - "firing"
+                - "resolved"
+            "consecutiveTrue":
+              "type": "integer"
+        "lastEvaluatedAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "lastFiredAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "createdAt":
+          "type": "string"
+          "format": "date-time"
+        "updatedAt":
+          "type": "string"
+          "format": "date-time"
+    "AlertList":
+      "type": "object"
+      "required":
+        - "alerts"
+      "additionalProperties": false
+      "properties":
+        "alerts":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Alert"
+    "AlertDecision":
+      "type": "object"
+      "required":
+        - "state"
+        - "value"
+        - "reason"
+        - "consecutiveTrue"
+      "additionalProperties": false
+      "properties":
+        "state":
+          "type": "string"
+          "enum":
+            - "ok"
+            - "firing"
+            - "resolved"
+        "value":
+          "type":
+            - "number"
+            - "null"
+        "reason":
+          "type": "string"
+        "consecutiveTrue":
+          "type": "integer"
+    "AlertCondition":
+      "type": "object"
+      "required":
+        - "kind"
+      "additionalProperties": false
+      "description": "Sealed AlertCondition. kind selects threshold | absence | zscore. Unknown keys are rejected."
+      "properties":
+        "kind":
+          "type": "string"
+          "enum":
+            - "threshold"
+            - "absence"
+            - "zscore"
+        "op":
+          "type": "string"
+          "enum":
+            - ">"
+            - ">="
+            - "<"
+            - "<="
+            - "=="
+            - "!="
+          "description": "Threshold operator (threshold kind)."
+        "value":
+          "type": "number"
+          "description": "Threshold compare value (threshold kind)."
+        "for":
+          "type": "integer"
+          "minimum": 1
+          "description": "Consecutive true evaluations before firing (threshold kind)."
+        "no_data_policy":
+          "type": "string"
+          "enum":
+            - "ok"
+            - "alert"
+            - "keep"
+          "description": "Missing-data policy (threshold / zscore)."
+        "lookback":
+          "type": "integer"
+          "minimum": 1
+          "description": "Prior buckets for z-score baseline (zscore kind)."
+        "min_samples":
+          "type": "integer"
+          "minimum": 1
+          "description": "Minimum prior samples (zscore kind)."
+        "direction":
+          "type": "string"
+          "enum":
+            - "above"
+            - "below"
+            - "both"
+          "description": "Z-score side to watch (zscore kind)."
+        "threshold_sigmas":
+          "type": "number"
+          "description": "Sigma threshold (zscore kind)."
+    "CreateAlertRequest":
+      "type": "object"
+      "required":
+        - "name"
+        - "querySpec"
+        - "condition"
+        - "evaluationWindowSeconds"
+        - "evaluationIntervalSeconds"
+        - "notificationChannels"
+      "additionalProperties": false
+      "properties":
+        "name":
+          "type": "string"
+          "description": "Display name within the project."
+        "description":
+          "type": "string"
+        "querySpec":
+          "$ref": "#/components/schemas/QuerySpec"
+          "description": "QuerySpec for the rule. Evaluation always overrides time with a relative window ending now."
+        "condition":
+          "$ref": "#/components/schemas/AlertCondition"
+        "evaluationWindowSeconds":
+          "type": "integer"
+          "minimum": 1
+          "description": "Relative evaluation lookback window in seconds."
+        "evaluationIntervalSeconds":
+          "type": "integer"
+          "minimum": 60
+          "description": "Minimum seconds between evaluations (min 60)."
+        "notificationChannels":
+          "type": "array"
+          "minItems": 1
+          "items":
+            "type": "string"
+            "enum":
+              - "email"
+              - "webhook"
+              - "slack"
+              - "pagerduty"
+              - "teams"
+          "description": "Channel types only. Destination secrets live on the project."
+        "enabled":
+          "type": "boolean"
+          "default": true
+    "UpdateAlertRequest":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "name":
+          "type": "string"
+        "description":
+          "type": "string"
+        "querySpec":
+          "$ref": "#/components/schemas/QuerySpec"
+        "condition":
+          "$ref": "#/components/schemas/AlertCondition"
+        "evaluationWindowSeconds":
+          "type": "integer"
+          "minimum": 1
+        "evaluationIntervalSeconds":
+          "type": "integer"
+          "minimum": 60
+        "notificationChannels":
+          "type": "array"
+          "minItems": 1
+          "items":
+            "type": "string"
+            "enum":
+              - "email"
+              - "webhook"
+              - "slack"
+              - "pagerduty"
+              - "teams"
+        "enabled":
+          "type": "boolean"
+    "Monitor":
+      "type": "object"
+      "required":
+        - "id"
+        - "projectId"
+        - "slug"
+        - "kind"
+        - "status"
+        - "intervalSeconds"
+        - "crontab"
+        - "timezone"
+        - "marginSeconds"
+        - "maxRuntimeSeconds"
+        - "url"
+        - "method"
+        - "expectedStatus"
+        - "expectedKeyword"
+        - "keywordMode"
+        - "keywordCaseSensitive"
+        - "tlsWarnDays"
+        - "timeoutSeconds"
+        - "createdAt"
+        - "updatedAt"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "projectId":
+          "type": "string"
+        "slug":
+          "type": "string"
+        "kind":
+          "type": "string"
+          "enum":
+            - "uptime"
+            - "cron"
+            - "heartbeat"
+        "status":
+          "type": "string"
+          "enum":
+            - "ok"
+            - "error"
+            - "inProgress"
+            - "missed"
+            - "timedOut"
+            - "overlap"
+            - "suspect"
+        "intervalSeconds":
+          "type":
+            - "integer"
+            - "null"
+        "crontab":
+          "type":
+            - "string"
+            - "null"
+        "timezone":
+          "type":
+            - "string"
+            - "null"
+        "marginSeconds":
+          "type":
+            - "integer"
+            - "null"
+        "maxRuntimeSeconds":
+          "type":
+            - "integer"
+            - "null"
+        "url":
+          "type":
+            - "string"
+            - "null"
+        "method":
+          "type":
+            - "string"
+            - "null"
+          "enum":
+            - "GET"
+            - "HEAD"
+            - null
+        "expectedStatus":
+          "type":
+            - "integer"
+            - "null"
+        "expectedKeyword":
+          "type":
+            - "string"
+            - "null"
+        "keywordMode":
+          "type":
+            - "string"
+            - "null"
+          "enum":
+            - "present"
+            - "absent"
+            - null
+        "keywordCaseSensitive":
+          "type": "boolean"
+        "tlsWarnDays":
+          "type": "integer"
+          "minimum": 0
+        "timeoutSeconds":
+          "type":
+            - "integer"
+            - "null"
+        "createdAt":
+          "type": "string"
+          "format": "date-time"
+        "updatedAt":
+          "type": "string"
+          "format": "date-time"
+    "MonitorList":
+      "type": "object"
+      "required":
+        - "monitors"
+      "additionalProperties": false
+      "properties":
+        "monitors":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Monitor"
+    "MonitorCreate":
+      "allOf":
+        - "$ref": "#/components/schemas/Monitor"
+        - "type": "object"
+          "properties":
+            "monitorToken":
+              "type": "string"
+              "description": "One-time cron/heartbeat token (`tal_mon_…`). Present on first create 201 only; never on list, get, update, or idempotent 200."
+            "awaitingPayment":
+              "type": "boolean"
+              "description": "Uptime only: true when the monitor awaits payment. Omit for cron/heartbeat."
+    "CreateMonitorRequest":
+      "type": "object"
+      "required":
+        - "slug"
+      "additionalProperties": false
+      "properties":
+        "slug":
+          "type": "string"
+          "description": "Create identity within the project. Idempotent: an existing monitor with the same slug, kind, and config is returned; same slug with different config → 409."
+        "kind":
+          "type": "string"
+          "enum":
+            - "uptime"
+            - "cron"
+            - "heartbeat"
+          "description": "Monitor kind. If omitted, defaults to uptime when url is present; otherwise kind is required."
+        "url":
+          "type": "string"
+          "description": "Uptime only: http or https URL to probe."
+        "method":
+          "type": "string"
+          "enum":
+            - "GET"
+            - "HEAD"
+          "description": "Uptime only: HTTP method."
+        "intervalSeconds":
+          "type": "integer"
+          "minimum": 60
+          "description": "Uptime probe interval or heartbeat expected interval; minimum 60 seconds."
+        "timeoutSeconds":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 30
+          "description": "Uptime only: must be shorter than intervalSeconds."
+        "expectedStatus":
+          "type": "integer"
+          "minimum": 100
+          "maximum": 599
+          "description": "Uptime only: expected HTTP status. Required unless expectedKeyword is set."
+        "expectedKeyword":
+          "type": "string"
+          "description": "Uptime only: keyword text for the body assertion (GET only). With keywordMode absent, the keyword must not appear. Required unless expectedStatus is set."
+        "keywordMode":
+          "type": "string"
+          "enum":
+            - "present"
+            - "absent"
+          "description": "Uptime only: present (default) or absent keyword assertion."
+        "keywordCaseSensitive":
+          "type": "boolean"
+          "description": "Uptime only: case-sensitive keyword match. Defaults to false."
+        "tlsWarnDays":
+          "type": "integer"
+          "minimum": 0
+          "description": "Uptime only: alert when the HTTPS certificate expires within this many days. Defaults to 14."
+        "crontab":
+          "type": "string"
+          "description": "Cron only: five-field crontab expression."
+        "timezone":
+          "type": "string"
+          "description": "Cron only: IANA timezone. Defaults to UTC when omitted."
+        "marginSeconds":
+          "type": "integer"
+          "description": "Cron/heartbeat: grace period after expected check-in. Defaults to 60 when omitted."
+        "maxRuntimeSeconds":
+          "type": "integer"
+          "description": "Cron/heartbeat: optional max run duration before timeout."
+    "UpdateMonitorRequest":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "url":
+          "type": "string"
+          "description": "Uptime only."
+        "method":
+          "type": "string"
+          "enum":
+            - "GET"
+            - "HEAD"
+          "description": "Uptime only."
+        "intervalSeconds":
+          "type": "integer"
+          "minimum": 60
+          "description": "Uptime or heartbeat."
+        "timeoutSeconds":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 30
+          "description": "Uptime only."
+        "expectedStatus":
+          "type": "integer"
+          "minimum": 100
+          "maximum": 599
+          "description": "Uptime only."
+        "expectedKeyword":
+          "type": "string"
+          "description": "Uptime only: keyword text."
+        "keywordMode":
+          "type": "string"
+          "enum":
+            - "present"
+            - "absent"
+          "description": "Uptime only: present or absent."
+        "keywordCaseSensitive":
+          "type": "boolean"
+          "description": "Uptime only."
+        "tlsWarnDays":
+          "type": "integer"
+          "minimum": 0
+          "description": "Uptime only: TLS expiry warn threshold in days."
+        "crontab":
+          "type": "string"
+          "description": "Cron only."
+        "timezone":
+          "type": "string"
+          "description": "Cron only."
+        "marginSeconds":
+          "type": "integer"
+          "description": "Cron or heartbeat."
+        "maxRuntimeSeconds":
+          "type": "integer"
+          "description": "Cron or heartbeat."
+    "ApiKey":
+      "type": "object"
+      "required":
+        - "id"
+        - "projectId"
+        - "name"
+        - "keyValue"
+        - "prefix"
+        - "keyClass"
+        - "scopes"
+        - "allowedDomains"
+        - "rateLimitPerMinute"
+        - "environment"
+        - "lastUsedAt"
+        - "expiresAt"
+        - "createdAt"
+        - "updatedAt"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "projectId":
+          "type": "string"
+        "name":
+          "type": "string"
+        "keyValue":
+          "type": "string"
+          "description": "Listed value: full `tal_pk_…` for publishable keys; prefix only for secret keys. Never the full `tal_sk_…` secret."
+        "prefix":
+          "type": "string"
+        "keyClass":
+          "type":
+            - "string"
+            - "null"
+          "enum":
+            - "publishable"
+            - "secret"
+            - null
+        "scopes":
+          "type": "array"
+          "items":
+            "type": "string"
+            "enum":
+              - "events:write"
+              - "releases:write"
+              - "spans:write"
+              - "replays:write"
+              - "analytics:write"
+              - "flags:evaluate"
+              - "flags:read"
+              - "monitors:write"
+              - "logs:write"
+              - "metrics:write"
+        "allowedDomains":
+          "type": "array"
+          "items":
+            "type": "string"
+        "rateLimitPerMinute":
+          "type": "integer"
+        "environment":
+          "type": "string"
+          "enum":
+            - "production"
+            - "staging"
+            - "test"
+            - "development"
+        "lastUsedAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "expiresAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "createdAt":
+          "type": "string"
+          "format": "date-time"
+        "updatedAt":
+          "type": "string"
+          "format": "date-time"
+    "ApiKeyList":
+      "type": "object"
+      "required":
+        - "apiKeys"
+      "additionalProperties": false
+      "properties":
+        "apiKeys":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/ApiKey"
+    "ApiKeyCreate":
+      "allOf":
+        - "$ref": "#/components/schemas/ApiKey"
+        - "type": "object"
+          "properties":
+            "keyValue":
+              "type": "string"
+              "description": "One-time plaintext key (`tal_pk_…` / `tal_sk_…`). Present on first create 201 only; idempotent 200 returns the listed value without the secret."
+    "CreateApiKeyRequest":
+      "type": "object"
+      "required":
+        - "name"
+        - "keyClass"
+      "additionalProperties": false
+      "properties":
+        "name":
+          "type": "string"
+          "description": "Create identity within the project among non-revoked keys. Idempotent: an existing key with the same name and config is returned without the secret; same name with different config → 409."
+        "keyClass":
+          "type": "string"
+          "enum":
+            - "publishable"
+            - "secret"
+          "description": "`publishable` mints tal_pk_; `secret` mints tal_sk_."
+        "preset":
+          "type": "string"
+          "enum":
+            - "application"
+            - "collector"
+            - "release"
+          "description": "Named scope set. When set, wins over a custom scopes list."
+        "scopes":
+          "type": "array"
+          "items":
+            "type": "string"
+            "enum":
+              - "events:write"
+              - "releases:write"
+              - "spans:write"
+              - "replays:write"
+              - "analytics:write"
+              - "flags:evaluate"
+              - "flags:read"
+              - "monitors:write"
+              - "logs:write"
+              - "metrics:write"
+        "allowedDomains":
+          "type": "array"
+          "items":
+            "type": "string"
+        "environment":
+          "type": "string"
+          "enum":
+            - "production"
+            - "staging"
+            - "test"
+            - "development"
+          "default": "development"
+        "rateLimitPerMinute":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 100000
+        "expiresAt":
+          "type": "string"
+          "format": "date-time"
+    "UpdateApiKeyRequest":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "name":
+          "type": "string"
+        "scopes":
+          "type": "array"
+          "items":
+            "type": "string"
+            "enum":
+              - "events:write"
+              - "releases:write"
+              - "spans:write"
+              - "replays:write"
+              - "analytics:write"
+              - "flags:evaluate"
+              - "flags:read"
+              - "monitors:write"
+              - "logs:write"
+              - "metrics:write"
+        "allowedDomains":
+          "type": "array"
+          "items":
+            "type": "string"
+        "rateLimitPerMinute":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 100000
+        "expiresAt":
+          "type": "string"
+          "format": "date-time"
+        "clearExpiresAt":
+          "type": "boolean"
+          "description": "When true, clears expiresAt."
+    "Issue":
+      "type": "object"
+      "required":
+        - "id"
+        - "projectId"
+        - "title"
+        - "status"
+        - "level"
+        - "eventCount"
+        - "usersAffected"
+        - "firstSeenAt"
+        - "lastSeenAt"
+        - "environment"
+        - "assignedTo"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "projectId":
+          "type": "string"
+        "title":
+          "type": "string"
+        "status":
+          "type": "string"
+          "enum":
+            - "open"
+            - "resolved"
+            - "ignored"
+        "level":
+          "type": "string"
+          "enum":
+            - "debug"
+            - "info"
+            - "warning"
+            - "error"
+            - "fatal"
+        "eventCount":
+          "type": "integer"
+        "usersAffected":
+          "type": "integer"
+        "firstSeenAt":
+          "type": "string"
+          "format": "date-time"
+        "lastSeenAt":
+          "type": "string"
+          "format": "date-time"
+        "environment":
+          "type":
+            - "string"
+            - "null"
+          "enum":
+            - "production"
+            - "staging"
+            - "test"
+            - "development"
+            - null
+        "assignedTo":
+          "type":
+            - "string"
+            - "null"
+    "IssueList":
+      "type": "object"
+      "required":
+        - "issues"
+        - "nextCursor"
+      "additionalProperties": false
+      "properties":
+        "issues":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Issue"
+        "nextCursor":
+          "type":
+            - "string"
+            - "null"
+          "description": "Opaque cursor for the next page; null when done."
+    "Event":
+      "type": "object"
+      "required":
+        - "id"
+        - "projectId"
+        - "issueId"
+        - "timestamp"
+        - "level"
+        - "environment"
+        - "title"
+        - "message"
+        - "release"
+        - "platform"
+        - "userId"
+        - "sessionId"
+        - "traceId"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "projectId":
+          "type": "string"
+        "issueId":
+          "type":
+            - "string"
+            - "null"
+        "timestamp":
+          "type": "string"
+          "format": "date-time"
+        "level":
+          "type": "string"
+          "enum":
+            - "debug"
+            - "info"
+            - "warning"
+            - "error"
+            - "fatal"
+        "environment":
+          "type": "string"
+          "enum":
+            - "production"
+            - "staging"
+            - "test"
+            - "development"
+        "title":
+          "type":
+            - "string"
+            - "null"
+        "message":
+          "type": "string"
+        "release":
+          "type":
+            - "string"
+            - "null"
+        "platform":
+          "type":
+            - "string"
+            - "null"
+        "userId":
+          "type":
+            - "string"
+            - "null"
+        "sessionId":
+          "type":
+            - "string"
+            - "null"
+        "traceId":
+          "type":
+            - "string"
+            - "null"
+    "EventList":
+      "type": "object"
+      "required":
+        - "events"
+        - "nextCursor"
+      "additionalProperties": false
+      "properties":
+        "events":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Event"
+        "nextCursor":
+          "type":
+            - "string"
+            - "null"
+          "description": "Opaque cursor for the next page; null when done."
+    "Trace":
+      "type": "object"
+      "required":
+        - "traceId"
+        - "projectId"
+        - "name"
+        - "serviceName"
+        - "startTime"
+        - "durationMs"
+        - "spanCount"
+        - "errorCount"
+      "additionalProperties": false
+      "properties":
+        "traceId":
+          "type": "string"
+        "projectId":
+          "type": "string"
+        "name":
+          "type": "string"
+        "serviceName":
+          "type": "string"
+        "startTime":
+          "type": "string"
+          "format": "date-time"
+        "durationMs":
+          "type": "number"
+        "spanCount":
+          "type": "integer"
+        "errorCount":
+          "type": "integer"
+    "TraceList":
+      "type": "object"
+      "required":
+        - "traces"
+        - "nextCursor"
+      "additionalProperties": false
+      "properties":
+        "traces":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Trace"
+        "nextCursor":
+          "type":
+            - "string"
+            - "null"
+          "description": "Opaque cursor for the next page; null when done."
+    "Log":
+      "type": "object"
+      "required":
+        - "id"
+        - "timestamp"
+        - "severity"
+        - "severityNumber"
+        - "severityText"
+        - "body"
+        - "traceId"
+        - "spanId"
+        - "serviceName"
+        - "environment"
+        - "eventName"
+        - "scopeName"
+        - "resourceId"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "timestamp":
+          "type": "string"
+          "format": "date-time"
+        "severity":
+          "type": "string"
+          "enum":
+            - "unspecified"
+            - "trace"
+            - "debug"
+            - "info"
+            - "warn"
+            - "error"
+            - "fatal"
+        "severityNumber":
+          "type": "integer"
+        "severityText":
+          "type":
+            - "string"
+            - "null"
+        "body":
+          "type": "string"
+        "traceId":
+          "type":
+            - "string"
+            - "null"
+        "spanId":
+          "type":
+            - "string"
+            - "null"
+        "serviceName":
+          "type": "string"
+        "environment":
+          "type":
+            - "string"
+            - "null"
+        "eventName":
+          "type":
+            - "string"
+            - "null"
+        "scopeName":
+          "type":
+            - "string"
+            - "null"
+        "resourceId":
+          "type": "string"
+    "LogList":
+      "type": "object"
+      "required":
+        - "logs"
+        - "nextCursor"
+      "additionalProperties": false
+      "properties":
+        "logs":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Log"
+        "nextCursor":
+          "type":
+            - "string"
+            - "null"
+          "description": "Opaque cursor for the next page; null when done."
+    "Metric":
+      "type": "object"
+      "required":
+        - "timestamp"
+        - "value"
+        - "seriesKey"
+      "additionalProperties": false
+      "properties":
+        "timestamp":
+          "type": "string"
+          "format": "date-time"
+        "value":
+          "type": "number"
+        "seriesKey":
+          "type":
+            - "string"
+            - "null"
+    "MetricList":
+      "type": "object"
+      "required":
+        - "metrics"
+        - "nextCursor"
+      "additionalProperties": false
+      "properties":
+        "metrics":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Metric"
+        "nextCursor":
+          "type":
+            - "string"
+            - "null"
+          "description": "Opaque cursor for the next page; null when done."
+    "Report":
+      "type": "object"
+      "required":
+        - "id"
+        - "name"
+        - "kind"
+        - "filters"
+        - "visibility"
+        - "updatedAt"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "name":
+          "type": "string"
+        "kind":
+          "type": "string"
+          "enum":
+            - "feed"
+            - "errors"
+            - "logs"
+            - "traces"
+            - "metrics"
+            - "replays"
+        "filters":
+          "type": "object"
+          "additionalProperties":
+            "type": "string"
+        "visibility":
+          "type": "string"
+          "enum":
+            - "private"
+            - "organization"
+        "updatedAt":
+          "type": "string"
+          "format": "date-time"
+    "ReportsList":
+      "type": "object"
+      "required":
+        - "reports"
+      "additionalProperties": false
+      "properties":
+        "reports":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Report"
+    "ReportRunPage":
+      "oneOf":
+        - "$ref": "#/components/schemas/IssueList"
+        - "$ref": "#/components/schemas/EventList"
+        - "$ref": "#/components/schemas/TraceList"
+        - "$ref": "#/components/schemas/LogList"
+        - "$ref": "#/components/schemas/MetricList"
+      "description": "Cursor page whose collection key matches ReportSpec.signal (issues / events / traces / logs / metrics)."
+    "QueryRunResult":
+      "type": "object"
+      "required":
+        - "columns"
+        - "rows"
+        - "rowsRead"
+        - "bytesRead"
+      "additionalProperties": false
+      "properties":
+        "columns":
+          "type": "array"
+          "items":
+            "type": "string"
+        "rows":
+          "type": "array"
+          "items":
+            "type": "object"
+            "additionalProperties": true
+        "rowsRead":
+          "type": "integer"
+        "bytesRead":
+          "type": "integer"
+    "QueryExplainResult":
+      "type": "object"
+      "required":
+        - "sql"
+        - "params"
+      "additionalProperties": false
+      "properties":
+        "sql":
+          "type": "string"
+        "params":
+          "type": "object"
+          "additionalProperties":
+            "type": "string"
+    "ExportCreated":
+      "type": "object"
+      "required":
+        - "id"
+        - "status"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "status":
+          "type": "string"
+          "enum":
+            - "pending"
+            - "running"
+            - "complete"
+            - "failed"
+    "ExportStatus":
+      "type": "object"
+      "required":
+        - "id"
+        - "status"
+        - "from"
+        - "to"
+        - "signals"
+        - "projectIds"
+        - "errorMessage"
+        - "completedAt"
+        - "expiresAt"
+        - "downloadUrl"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "status":
+          "type": "string"
+          "enum":
+            - "pending"
+            - "running"
+            - "complete"
+            - "failed"
+        "from":
+          "type": "string"
+          "format": "date-time"
+        "to":
+          "type": "string"
+          "format": "date-time"
+        "signals":
+          "type": "array"
+          "items":
+            "type": "string"
+        "projectIds":
+          "type": "array"
+          "items":
+            "type": "string"
+        "errorMessage":
+          "type":
+            - "string"
+            - "null"
+        "completedAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "expiresAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "downloadUrl":
+          "type":
+            - "string"
+            - "null"
+    "Incident":
+      "type": "object"
+      "required":
+        - "id"
+        - "organizationId"
+        - "number"
+        - "title"
+        - "severity"
+        - "state"
+        - "source"
+        - "currentStep"
+        - "repeatsDone"
+        - "triggeredAt"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+        "organizationId":
+          "type": "string"
+        "projectId":
+          "type":
+            - "string"
+            - "null"
+        "number":
+          "type": "integer"
+        "title":
+          "type": "string"
+        "severity":
+          "type": "string"
+          "enum":
+            - "critical"
+            - "high"
+            - "medium"
+            - "low"
+        "state":
+          "type": "string"
+          "enum":
+            - "triggered"
+            - "acknowledged"
+            - "resolved"
+        "source":
+          "type": "string"
+          "enum":
+            - "alert"
+            - "monitor"
+            - "manual"
+            - "mcp"
+        "escalationPolicyId":
+          "type":
+            - "string"
+            - "null"
+        "currentStep":
+          "type": "integer"
+        "repeatsDone":
+          "type": "integer"
+        "triggeredAt":
+          "type": "string"
+          "format": "date-time"
+        "ackedAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "resolvedAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "nextEscalationAt":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+    "IncidentList":
+      "type": "object"
+      "required":
+        - "incidents"
+      "additionalProperties": false
+      "properties":
+        "incidents":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Incident"
+    "CreateIncidentRequest":
+      "type": "object"
+      "required":
+        - "title"
+        - "severity"
+      "additionalProperties": false
+      "properties":
+        "title":
+          "type": "string"
+        "severity":
+          "type": "string"
+          "enum":
+            - "critical"
+            - "high"
+            - "medium"
+            - "low"
+        "projectId":
+          "type": "string"
+          "description": "Defaults to the API key project when omitted or equal to it."
+        "escalationPolicyId":
+          "type": "string"
+    "CreateIncidentNoteRequest":
+      "type": "object"
+      "required":
+        - "body"
+      "additionalProperties": false
+      "properties":
+        "body":
+          "type": "string"
+          "description": "Note text (trimmed, 1–4000 characters)."
+    "OnCallWhoIsOnCall":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "scheduleId":
+          "type":
+            - "string"
+            - "null"
+        "userId":
+          "type":
+            - "string"
+            - "null"
+        "displayName":
+          "type":
+            - "string"
+            - "null"
+        "email":
+          "type":
+            - "string"
+            - "null"
+        "until":
+          "type":
+            - "string"
+            - "null"
+          "format": "date-time"
+        "layerId":
+          "type":
+            - "string"
+            - "null"
+        "overrideId":
+          "type":
+            - "string"
+            - "null"
+    "LlmCall":
+      "type": "object"
+      "required":
+        - "callId"
+        - "projectId"
+        - "timestamp"
+        - "provider"
+        - "requestModel"
+        - "responseModel"
+        - "operation"
+        - "serviceName"
+        - "serviceVersion"
+        - "environment"
+        - "agentName"
+        - "toolName"
+        - "conversationId"
+        - "inputTokens"
+        - "outputTokens"
+        - "cachedTokens"
+        - "durationMs"
+        - "finishReason"
+        - "errorType"
+        - "traceId"
+        - "spanId"
+      "additionalProperties": false
+      "properties":
+        "callId":
+          "type": "string"
+        "projectId":
+          "type": "string"
+        "timestamp":
+          "type": "string"
+          "format": "date-time"
+        "provider":
+          "type": "string"
+        "requestModel":
+          "type": "string"
+        "responseModel":
+          "type": "string"
+        "operation":
+          "type": "string"
+        "serviceName":
+          "type": "string"
+        "serviceVersion":
+          "type": "string"
+        "environment":
+          "type": "string"
+        "agentName":
+          "type": "string"
+        "toolName":
+          "type": "string"
+        "conversationId":
+          "type": "string"
+        "inputTokens":
+          "type": "integer"
+        "outputTokens":
+          "type": "integer"
+        "cachedTokens":
+          "type": "integer"
+        "costUsdMicros":
+          "type": "integer"
+        "durationMs":
+          "type": "number"
+        "ttftMs":
+          "type": "integer"
+        "finishReason":
+          "type": "string"
+        "errorType":
+          "type": "string"
+        "traceId":
+          "type": "string"
+        "spanId":
+          "type": "string"
+    "LlmCallFacet":
+      "type": "object"
+      "required":
+        - "key"
+        - "value"
+        - "count"
+      "additionalProperties": false
+      "properties":
+        "key":
+          "type": "string"
+        "value":
+          "type": "string"
+        "count":
+          "type": "integer"
+    "LlmCallList":
+      "type": "object"
+      "required":
+        - "calls"
+        - "facets"
+        - "nextCursor"
+        - "hasMore"
+        - "fromUtc"
+        - "toUtc"
+        - "warnings"
+      "additionalProperties": false
+      "properties":
+        "calls":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/LlmCall"
+        "facets":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/LlmCallFacet"
+        "nextCursor":
+          "type":
+            - "string"
+            - "null"
+        "hasMore":
+          "type": "boolean"
+        "fromUtc":
+          "type": "string"
+          "format": "date-time"
+        "toUtc":
+          "type": "string"
+          "format": "date-time"
+        "warnings":
+          "type": "array"
+          "items":
+            "type": "string"
+    "OpenApiDocument":
+      "type": "object"
+      "additionalProperties": true
+      "description": "OpenAPI 3.1 document generated from Dart types (openapi, info, servers, security, components, paths)."
+    "ApiTokenScope":
+      "type": "string"
+      "description": "`read`, `read:project:<uuid>`, `write`, or `write:project:<uuid>`"
+      "examples":
+        - "read"
+        - "read:project:00000000-0000-4000-8000-000000000001"
+        - "write"
+        - "write:project:00000000-0000-4000-8000-000000000001"
+"paths":
+  "/api/v1/organization":
+    "get":
+      "operationId": "getOrganization"
+      "summary": "Get the authenticated organisation"
+      "responses":
+        "200":
+          "description": "Get the authenticated organisation"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Organization"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects":
+    "get":
+      "operationId": "listProjects"
+      "summary": "List projects"
+      "parameters":
+        - "name": "search"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "page"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "pageSize"
+          "in": "query"
+          "schema":
+            "type": "string"
+      "responses":
+        "200":
+          "description": "List projects"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ProjectList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "post":
+      "operationId": "createProject"
+      "summary": "Create a project (idempotent by slug; requires org write scope)"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateProjectRequest"
+      "responses":
+        "201":
+          "description": "Create a project (idempotent by slug; requires org write scope)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Project"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}":
+    "get":
+      "operationId": "getProject"
+      "summary": "Get a project"
+      "responses":
+        "200":
+          "description": "Get a project"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Project"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "patch":
+      "operationId": "updateProject"
+      "summary": "Update a project (requires If-Match)"
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/UpdateProjectRequest"
+      "responses":
+        "200":
+          "description": "Update a project (requires If-Match)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Project"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "delete":
+      "operationId": "deleteProject"
+      "summary": "Delete a project (requires If-Match)"
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "responses":
+        "204":
+          "description": "Delete a project (requires If-Match)"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/alerts":
+    "get":
+      "operationId": "listAlerts"
+      "summary": "List QuerySpec alert rules for a project"
+      "parameters":
+        - "name": "enabled"
+          "in": "query"
+          "schema":
+            "type": "string"
+      "responses":
+        "200":
+          "description": "List QuerySpec alert rules for a project"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/AlertList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "post":
+      "operationId": "createAlert"
+      "summary": "Create a QuerySpec alert rule (requires write scope)"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateAlertRequest"
+      "responses":
+        "201":
+          "description": "Create a QuerySpec alert rule (requires write scope)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Alert"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/alerts/{alertId}":
+    "get":
+      "operationId": "getAlert"
+      "summary": "Get a QuerySpec alert rule"
+      "responses":
+        "200":
+          "description": "Get a QuerySpec alert rule"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Alert"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "patch":
+      "operationId": "updateAlert"
+      "summary": "Update a QuerySpec alert rule (requires If-Match)"
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/UpdateAlertRequest"
+      "responses":
+        "200":
+          "description": "Update a QuerySpec alert rule (requires If-Match)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Alert"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "delete":
+      "operationId": "deleteAlert"
+      "summary": "Delete a QuerySpec alert rule (requires If-Match)"
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "responses":
+        "204":
+          "description": "Delete a QuerySpec alert rule (requires If-Match)"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/alerts/test":
+    "post":
+      "operationId": "testAlert"
+      "summary": "Dry-run a QuerySpec alert rule body (decision only, no notify)"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateAlertRequest"
+      "responses":
+        "200":
+          "description": "Dry-run a QuerySpec alert rule body (decision only, no notify)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/AlertDecision"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/alerts/{alertId}/test":
+    "post":
+      "operationId": "testAlertById"
+      "summary": "Dry-run a stored QuerySpec alert rule (decision only, no notify)"
+      "responses":
+        "200":
+          "description": "Dry-run a stored QuerySpec alert rule (decision only, no notify)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/AlertDecision"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/monitors":
+    "get":
+      "operationId": "listMonitors"
+      "summary": "List monitors for a project"
+      "responses":
+        "200":
+          "description": "List monitors for a project"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/MonitorList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "post":
+      "operationId": "createMonitor"
+      "summary": "Create a monitor (uptime, cron, or heartbeat; idempotent by slug within the project; requires write scope). Cron/heartbeat 201 responses include monitorToken once."
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateMonitorRequest"
+      "responses":
+        "201":
+          "description": "Create a monitor (uptime, cron, or heartbeat; idempotent by slug within the project; requires write scope). Cron/heartbeat 201 responses include monitorToken once."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/MonitorCreate"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/monitors/{monitorId}":
+    "get":
+      "operationId": "getMonitor"
+      "summary": "Get a monitor"
+      "responses":
+        "200":
+          "description": "Get a monitor"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Monitor"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "patch":
+      "operationId": "updateMonitor"
+      "summary": "Update a monitor by kind (uptime probe fields, or cron/heartbeat schedule fields; requires If-Match). Does not rotate monitorToken."
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/UpdateMonitorRequest"
+      "responses":
+        "200":
+          "description": "Update a monitor by kind (uptime probe fields, or cron/heartbeat schedule fields; requires If-Match). Does not rotate monitorToken."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Monitor"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "delete":
+      "operationId": "deleteMonitor"
+      "summary": "Delete a monitor (requires If-Match)"
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "responses":
+        "204":
+          "description": "Delete a monitor (requires If-Match)"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/api-keys":
+    "get":
+      "operationId": "listApiKeys"
+      "summary": "List client API keys for a project (no secret values)"
+      "responses":
+        "200":
+          "description": "List client API keys for a project (no secret values)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ApiKeyList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "post":
+      "operationId": "createApiKey"
+      "summary": "Create a client API key (idempotent by name among non-revoked; plaintext keyValue returned once on create only; requires write scope)"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateApiKeyRequest"
+      "responses":
+        "201":
+          "description": "Create a client API key (idempotent by name among non-revoked; plaintext keyValue returned once on create only; requires write scope)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ApiKeyCreate"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/projects/{projectId}/api-keys/{apiKeyId}":
+    "get":
+      "operationId": "getApiKey"
+      "summary": "Get a client API key (no secret value)"
+      "responses":
+        "200":
+          "description": "Get a client API key (no secret value)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ApiKey"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "patch":
+      "operationId": "updateApiKey"
+      "summary": "Update a client API key (requires If-Match; no secret)"
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/UpdateApiKeyRequest"
+      "responses":
+        "200":
+          "description": "Update a client API key (requires If-Match; no secret)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ApiKey"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "delete":
+      "operationId": "revokeApiKey"
+      "summary": "Revoke a client API key (requires If-Match)"
+      "parameters":
+        - "name": "If-Match"
+          "in": "header"
+          "required": true
+          "description": "ISO-8601 updatedAt of the resource (mismatch → 409)."
+          "schema":
+            "type": "string"
+      "responses":
+        "204":
+          "description": "Revoke a client API key (requires If-Match)"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          "description": "Conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/issues":
+    "get":
+      "operationId": "listIssues"
+      "summary": "List issues"
+      "parameters":
+        - "name": "projectId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "status"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "search"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "environment"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "cursor"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+      "responses":
+        "200":
+          "description": "List issues"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/IssueList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/events":
+    "get":
+      "operationId": "listEvents"
+      "summary": "List events"
+      "parameters":
+        - "name": "projectId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "query"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "issueId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "userId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "sessionId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "release"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "traceId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "from"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "to"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "environment"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "cursor"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+      "responses":
+        "200":
+          "description": "List events"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/EventList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/traces":
+    "get":
+      "operationId": "listTraces"
+      "summary": "List traces"
+      "parameters":
+        - "name": "projectId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "errorsOnly"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "route"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "from"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "to"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "environment"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "cursor"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+      "responses":
+        "200":
+          "description": "List traces"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/TraceList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/logs":
+    "get":
+      "operationId": "listLogs"
+      "summary": "List logs"
+      "parameters":
+        - "name": "projectId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "q"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "traceId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "resourceId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "serviceName"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "environment"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "severity"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "severityMin"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "eventName"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "scopeName"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "from"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "to"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "cursor"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+      "responses":
+        "200":
+          "description": "List logs"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/LogList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/metrics":
+    "get":
+      "operationId": "listMetrics"
+      "summary": "List metrics"
+      "parameters":
+        - "name": "projectId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "name"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "aggregation"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "from"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "to"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "environment"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "cursor"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+      "responses":
+        "200":
+          "description": "List metrics"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/MetricList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/reports":
+    "get":
+      "operationId": "listReports"
+      "summary": "List saved reports"
+      "responses":
+        "200":
+          "description": "List saved reports"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ReportsList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/reports/{reportId}":
+    "get":
+      "operationId": "getReport"
+      "summary": "Get a saved report"
+      "responses":
+        "200":
+          "description": "Get a saved report"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Report"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/reports/run":
+    "post":
+      "operationId": "runReport"
+      "summary": "Run an AN0 ReportSpec"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/ReportSpec"
+      "responses":
+        "200":
+          "description": "Run an AN0 ReportSpec"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ReportRunPage"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/query":
+    "post":
+      "operationId": "runQuery"
+      "summary": "Run a QuerySpec against scoped ClickHouse telemetry"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/QuerySpec"
+      "responses":
+        "200":
+          "description": "Run a QuerySpec against scoped ClickHouse telemetry"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/QueryRunResult"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/query/explain":
+    "post":
+      "operationId": "explainQuery"
+      "summary": "Compile a QuerySpec to SQL without executing it"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/QuerySpec"
+      "responses":
+        "200":
+          "description": "Compile a QuerySpec to SQL without executing it"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/QueryExplainResult"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/query/sql":
+    "post":
+      "operationId": "runSqlQuery"
+      "summary": "Run a single read-only SELECT over scoped envelope tables"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/QuerySqlRequest"
+      "responses":
+        "200":
+          "description": "Run a single read-only SELECT over scoped envelope tables"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/QueryRunResult"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/query/fields":
+    "get":
+      "operationId": "describeQueryFields"
+      "summary": "Describe queryable fields, aggregations, and attribute keys for a signal"
+      "parameters":
+        - "name": "signal"
+          "in": "query"
+          "required": true
+          "schema":
+            "type": "string"
+      "responses":
+        "200":
+          "description": "Describe queryable fields, aggregations, and attribute keys for a signal"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/QueryFieldsResponse"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/incidents":
+    "get":
+      "operationId": "listIncidents"
+      "summary": "List incidents for the API key organisation (requires incidents:read)"
+      "parameters":
+        - "name": "status"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+        - "name": "offset"
+          "in": "query"
+          "schema":
+            "type": "string"
+      "responses":
+        "200":
+          "description": "List incidents for the API key organisation (requires incidents:read)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/IncidentList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+    "post":
+      "operationId": "createIncident"
+      "summary": "Create an incident manually (requires incidents:write on a tal_sk_ key)"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateIncidentRequest"
+      "responses":
+        "201":
+          "description": "Create an incident manually (requires incidents:write on a tal_sk_ key)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Incident"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/incidents/{incidentNumber}":
+    "get":
+      "operationId": "getIncident"
+      "summary": "Get an incident by display number (requires incidents:read)"
+      "responses":
+        "200":
+          "description": "Get an incident by display number (requires incidents:read)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Incident"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/incidents/{incidentNumber}/ack":
+    "post":
+      "operationId": "ackIncident"
+      "summary": "Acknowledge an incident (requires incidents:write)"
+      "responses":
+        "200":
+          "description": "Acknowledge an incident (requires incidents:write)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Incident"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/incidents/{incidentNumber}/resolve":
+    "post":
+      "operationId": "resolveIncident"
+      "summary": "Resolve an incident (requires incidents:write)"
+      "responses":
+        "200":
+          "description": "Resolve an incident (requires incidents:write)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Incident"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/incidents/{incidentNumber}/notes":
+    "post":
+      "operationId": "addIncidentNote"
+      "summary": "Add a note to an incident (requires incidents:write)"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateIncidentNoteRequest"
+      "responses":
+        "204":
+          "description": "Add a note to an incident (requires incidents:write)"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/oncall/now":
+    "get":
+      "operationId": "whoIsOnCallNow"
+      "summary": "Who is on call for a schedule now (requires oncall:read; scheduleId query parameter required)"
+      "parameters":
+        - "name": "scheduleId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "at"
+          "in": "query"
+          "schema":
+            "type": "string"
+      "responses":
+        "200":
+          "description": "Who is on call for a schedule now (requires oncall:read; scheduleId query parameter required)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/OnCallWhoIsOnCall"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/llm/calls":
+    "get":
+      "operationId": "listLlmCalls"
+      "summary": "List LLM calls for the API key project (requires spans:write on tal_pk_ or tal_sk_ keys)"
+      "parameters":
+        - "name": "from"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "to"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "environment"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "q"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "provider"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "model"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "operation"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "service"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "agent"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "tool"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "conversationId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "hasError"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "sort"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "direction"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "cursor"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+      "responses":
+        "200":
+          "description": "List LLM calls for the API key project (requires spans:write on tal_pk_ or tal_sk_ keys)"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/LlmCallList"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/exports":
+    "post":
+      "operationId": "createExport"
+      "summary": "Start an NDJSON export"
+      "responses":
+        "200":
+          "description": "Start an NDJSON export"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ExportCreated"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/exports/{exportId}":
+    "get":
+      "operationId": "getExport"
+      "summary": "Get export status and signed URL"
+      "responses":
+        "200":
+          "description": "Get export status and signed URL"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ExportStatus"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "403":
+          "description": "Forbidden"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          "description": "Not Found"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/exports/download":
+    "get":
+      "operationId": "downloadExport"
+      "summary": "Download a signed export (expires in 24 hours)"
+      "security": []
+      "responses":
+        "200":
+          "description": "Download a signed export (expires in 24 hours)"
+          "content":
+            "application/x-ndjson":
+              "schema":
+                "type": "string"
+                "format": "binary"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+  "/api/v1/openapi.json":
+    "get":
+      "operationId": "getOpenApi"
+      "summary": "OpenAPI document generated from Dart types"
+      "security": []
+      "responses":
+        "200":
+          "description": "OpenAPI document generated from Dart types"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/OpenApiDocument"
+        "400":
+          "description": "Bad Request"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "429":
+          "description": "Too Many Requests"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"
+        "500":
+          "description": "Internal Server Error"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "#/components/schemas/Problem"

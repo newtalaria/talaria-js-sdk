@@ -1,0 +1,13 @@
+{
+  "repository": "dunatron/new_talaria",
+  "path": "api/openapi/v1.yaml",
+  "commit": "d590129acedc969bf28da23d9749e9e468754cea",
+  "info": {
+    "version": "1.1.0"
+  },
+  "sha256": "066de3a857b672a2a0424596f2b82d2ed223f3220a44bb69fe6eb49390d01fc7",
+  "generator": {
+    "name": "openapi-typescript",
+    "version": "7.13.0"
+  }
+}
