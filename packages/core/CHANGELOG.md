@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- OpenAPI contract types: vendored `contract/v1.yaml` with `contract/SOURCE.json` pin, generated `openapi.g.ts`, and `./contract` export (`@newtalaria/core/contract`) with schema aliases and `SuccessResponse` / `RequestBody` / `QueryParams` / `PathParams` helpers. Drift gate: `npm run contract:check` at the repo root.
 - IB3 ingest control: `ingest_blocked` is not a permanent failure. The SDK backs off for `retryAfterSeconds` (clamped 15 minutes to 24 hours), logs one warning, drops the current batch and does not retry in between. After the wait it probes again, and `GET /v1/sdk-config` `ingestBlock` (`state`, `reason`, `retryAfterSeconds`) can pause or resume earlier. `forbidden_origin` is a permanent, in-process stop (not persisted across a reload).
 - New `IngestBlockGate`, `clampIngestBlockRetry`, `parseIngestBlock`. `IngestError` reads `reason` and `retryAfterSeconds`. `ServerpodTransport` skips ingest POSTs while the gate is paused; `sdk-config` is never skipped.
 

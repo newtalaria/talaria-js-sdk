@@ -49,6 +49,8 @@ npm install
 npm test
 npm run test:browser
 npm run build
+npm run contract:generate   # regenerate OpenAPI types (after updating contract/v1.yaml)
+npm run contract:check      # drift gate: spec pin + openapi.g.ts byte compare
 ```
 
 ## License
