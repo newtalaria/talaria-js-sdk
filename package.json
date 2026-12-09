@@ -26,5 +26,8 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0"
   }
 }
