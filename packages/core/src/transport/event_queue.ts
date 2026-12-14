@@ -2,11 +2,17 @@ import {
   ingestEventBatch,
   type IngestEventParams,
 } from './events.js';
+import { TransportError } from './ingest_error.js';
 import type { ServerpodTransport } from './serverpod.js';
 
 /** Match PHP and Dart: 50 events or 2 seconds. */
 export const MAX_EVENT_BATCH = 50;
 export const EVENT_FLUSH_INTERVAL_MS = 2000;
+
+const MAX_EVENT_BUFFER = 1000;
+const DEFAULT_RATE_LIMIT_WAIT_MS = 1000;
+const MAX_RATE_LIMIT_PAUSE_MS = 5 * 60 * 1000;
+const RATE_LIMIT_JITTER_FRACTION = 0.2;
 
 /**
  * Buffers error/log events and posts them as one `v1/events` batch.
@@ -15,6 +21,9 @@ export const EVENT_FLUSH_INTERVAL_MS = 2000;
 export class EventIngestQueue {
   private buffer: IngestEventParams[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private pauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private pauseUntil = 0;
+  private consecutiveRateLimitFailures = 0;
   private chain: Promise<void> = Promise.resolve();
   private disabled = false;
 
@@ -38,6 +47,7 @@ export class EventIngestQueue {
   enqueue(event: IngestEventParams): Promise<void> {
     if (this.disabled) return Promise.resolve();
     this.buffer.push(event);
+    this.enforceBufferCap();
     if (event.keepalive || this.buffer.length >= MAX_EVENT_BATCH) {
       return this.flush({ keepalive: Boolean(event.keepalive) });
     }
@@ -60,9 +70,15 @@ export class EventIngestQueue {
   disable(): void {
     this.disabled = true;
     this.buffer = [];
+    this.pauseUntil = 0;
+    this.consecutiveRateLimitFailures = 0;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
+    }
+    if (this.pauseTimer) {
+      clearTimeout(this.pauseTimer);
+      this.pauseTimer = null;
     }
   }
 
@@ -75,13 +91,64 @@ export class EventIngestQueue {
     this.timer.unref?.();
   }
 
+  private enforceBufferCap(): void {
+    while (this.buffer.length > MAX_EVENT_BUFFER) {
+      this.buffer.shift();
+    }
+  }
+
+  private isRateLimited(error: unknown): error is TransportError {
+    if (!(error instanceof TransportError)) return false;
+    if (error.code === 'ingest_blocked') return false;
+    return error.status === 429 || error.code === 'rate_limited';
+  }
+
+  private rateLimitWaitMs(error: TransportError): number {
+    const serverWaitMs =
+      error.retryAfterSeconds != null
+        ? error.retryAfterSeconds * 1000
+        : DEFAULT_RATE_LIMIT_WAIT_MS;
+    this.consecutiveRateLimitFailures += 1;
+    const exponential =
+      serverWaitMs * 2 ** (this.consecutiveRateLimitFailures - 1);
+    let waitMs = Math.min(
+      MAX_RATE_LIMIT_PAUSE_MS,
+      Math.max(serverWaitMs, exponential),
+    );
+    waitMs += Math.random() * RATE_LIMIT_JITTER_FRACTION * waitMs;
+    return waitMs;
+  }
+
+  private scheduleRetryAfterPause(waitMs: number): void {
+    if (this.pauseTimer) {
+      clearTimeout(this.pauseTimer);
+      this.pauseTimer = null;
+    }
+    this.pauseUntil = Date.now() + waitMs;
+    this.pauseTimer = setTimeout(() => {
+      this.pauseTimer = null;
+      void this.flush();
+    }, waitMs);
+    this.pauseTimer.unref?.();
+  }
+
   private async drain(opts?: { keepalive?: boolean }): Promise<void> {
     while (this.buffer.length > 0 && !this.disabled) {
+      if (Date.now() < this.pauseUntil) {
+        return;
+      }
       const batch = this.buffer.splice(0, MAX_EVENT_BATCH);
       const keepalive = opts?.keepalive ?? batch.some((event) => event.keepalive);
       try {
         await this.send(batch, { keepalive });
+        this.consecutiveRateLimitFailures = 0;
       } catch (error) {
+        if (this.isRateLimited(error)) {
+          this.buffer.unshift(...batch);
+          this.enforceBufferCap();
+          this.scheduleRetryAfterPause(this.rateLimitWaitMs(error));
+          return;
+        }
         try {
           this.onError?.(error);
         } catch {
