@@ -93,14 +93,17 @@ export class EventIngestQueue {
 
   private enforceBufferCap(): void {
     while (this.buffer.length > MAX_EVENT_BUFFER) {
-      this.buffer.shift();
+      this.buffer.pop();
     }
   }
 
   private isRateLimited(error: unknown): error is TransportError {
     if (!(error instanceof TransportError)) return false;
-    if (error.code === 'ingest_blocked') return false;
-    return error.status === 429 || error.code === 'rate_limited';
+    if (error.code === 'ingest_blocked' || error.code === 'quota_exceeded') {
+      return false;
+    }
+    if (error.code === 'rate_limited') return true;
+    return error.status === 429 && error.code == null;
   }
 
   private rateLimitWaitMs(error: TransportError): number {
