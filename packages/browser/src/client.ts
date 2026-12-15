@@ -654,7 +654,7 @@ export class TalariaClient {
       if (isPermanentIngestError(error)) {
         this.disableIngestAfterPermanentError(error, 'events');
       }
-    });
+    }, { sdkVersion: SDK_VERSION });
     this.identity = new IdentityStore(createWebStorage());
     const loc = currentLocation();
     const referrer =

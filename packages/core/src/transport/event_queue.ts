@@ -38,9 +38,14 @@ export class EventIngestQueue {
   static forTransport(
     transport: ServerpodTransport,
     onError?: (error: unknown) => void,
+    stamp?: { sdkVersion?: string },
   ): EventIngestQueue {
     return new EventIngestQueue(async (events, opts) => {
-      await ingestEventBatch(transport, events, opts);
+      const sdkVersion = stamp?.sdkVersion;
+      const stamped = sdkVersion
+        ? events.map((event) => (event.sdkVersion ? event : { ...event, sdkVersion }))
+        : events;
+      await ingestEventBatch(transport, stamped, opts);
     }, onError);
   }
 

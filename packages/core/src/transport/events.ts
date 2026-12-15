@@ -12,6 +12,8 @@ import type { ServerpodTransport } from './serverpod.js';
 
 export interface IngestEventParams {
   message: string;
+  /** SDK package version; stored as `events.sdk_version`. */
+  sdkVersion?: string;
   level?: SeverityLevel;
   eventType?: 'error' | 'warning' | 'info' | 'debug';
   title?: string;
@@ -50,6 +52,7 @@ function serializeEvent(params: IngestEventParams): Record<string, unknown> {
   if (params.exception) input.exception = serializeException(params.exception);
   if (params.debugMeta) input.debugMeta = serializeDebugMeta(params.debugMeta);
   if (params.platform) input.platform = params.platform;
+  if (params.sdkVersion) input.sdkVersion = params.sdkVersion;
   if (params.release) input.release = params.release;
   if (params.commitSha) input.commitSha = params.commitSha;
   if (params.releaseRefKind) input.releaseRefKind = params.releaseRefKind;

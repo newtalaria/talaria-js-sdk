@@ -21,7 +21,7 @@ export function initServer(options: TalariaNodeInitOptions): void {
 }
 
 /** Start a span; a Talaria fault never reaches the wrapped handler. */
-function safeSpan(name: string, opts: Parameters<typeof Talaria.startSpan>[1]): ReturnType<typeof Talaria.startSpan> {
+function safeSpan(name: string, opts: Parameters<typeof Talaria.startSpan>[1]): ReturnType<typeof Talaria.startSpan> | null {
   try {
     return Talaria.startSpan(name, opts);
   } catch {
@@ -29,7 +29,7 @@ function safeSpan(name: string, opts: Parameters<typeof Talaria.startSpan>[1]): 
   }
 }
 
-function endSpan(span: ReturnType<typeof Talaria.startSpan>, status: 'ok' | 'error'): void {
+function endSpan(span: ReturnType<typeof Talaria.startSpan> | null, status: 'ok' | 'error'): void {
   try {
     span?.setStatus(status);
     span?.end();

@@ -67,8 +67,10 @@ describe('node fail safe: a bad key or option disables Talaria (D19)', () => {
       await client.captureMessage('m', 'error');
       client.setUser({ id: 'u' });
       client.addBreadcrumb({ message: 'c' });
-      assert.equal(client.startSpan('s'), null);
-      assert.equal(client.startTransaction('t'), null);
+      assert.equal(client.startSpan('s').context.sampled, false);
+      const txn = client.startTransaction('t');
+      txn.end();
+      assert.equal(txn.context.sampled, false);
       client.analytics.track('x', {}, { userId: 'u' });
       await client.analytics.flush();
       assert.equal(await client.flags.boolVariation('f', true), true);
