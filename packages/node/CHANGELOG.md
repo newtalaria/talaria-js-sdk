@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Added: `Talaria.logger()` with `debug`, `info`, `warning`, `error` and `fatal` (C05).
+- Added: `serviceName` falls back to `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`.
+- Added: the default scrubber from core.
 - Added: `Talaria.checkIn(slug, status, schedule)` and `Talaria.withMonitor(slug, job, schedule)` for job check-ins (`POST /v1/monitors/{slug}/check-ins`, the environment comes from the key).
 - Changed: `flush()` and `close()` never wait longer than `flushTimeoutMs` (default 2000 ms), and each ingest request aborts after `requestTimeoutMs` (default 10000 ms). Before this, a hung ingest socket held `close()` for about 60 s.
 - Changed: `startSpan`, `startInactiveSpan` and `startTransaction` never return null. A disabled client (bad key) returns a no-op span, so `root.context` is always safe.

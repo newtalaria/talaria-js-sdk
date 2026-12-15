@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Added: default key-name scrubber (C30). Values under credential-like keys in tags, extra and breadcrumbs are sent as `[Filtered]`.
+- Removed: `sampleRate` and `releaseRefKind` from the init options (sampling comes from the project policy; the release kind is resolved from CI).
+- Docs: `remoteConfig` defaults to `true`; `false` skips the policy fetch.
 - Added: `IngestEventParams.sdkVersion`, an `EventIngestQueue.forTransport` stamp option, and `ServerpodTransport` `requestTimeoutMs`.
 - Removed: deprecated `ingestEvent` (use `ingestEventBatch`) and the `enforceDefaultLevel` option type.
 - `EventIngestQueue` keeps the in-flight batch when ingest returns HTTP 429 / `rate_limited`, pauses sends for `retryAfterSeconds` (or 1 second when omitted, with capped exponential backoff and jitter), then retries the retained events before anything enqueued during the pause. `flush()`, timer-driven flush, and keepalive sends are ignored until the pause ends. Non-rate-limit failures still drop the batch; `disable()` clears the buffer and cancels a pending retry.

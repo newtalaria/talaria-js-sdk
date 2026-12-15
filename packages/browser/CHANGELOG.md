@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added: `serviceName` option (C09), sent as the `service` tag and span `service.name`.
+- Added: the default scrubber from core.
 - Added: every event carries `sdkVersion`, stored as `events.sdk_version`.
 - Removed (greenfield cleanup): the CookieYes, Cookiebot and Google Consent Mode adapters. Call `Talaria.analytics.optIn()` / `optOut()` from your consent tool's callback.
 - Removed: `enforceDefaultLevel` and `isEnforceDefaultLevel`/`setEnforceDefaultLevel` (scoped loggers use their own level), the `includeNetworkUrlQuery` alias (use `captureRequestQueryParameters`), the `TalariaLogger` type alias (use `ScopedTalaria`), the legacy `exception_class`/`location` extra scrub, and the deprecated `ingestEvent` export.

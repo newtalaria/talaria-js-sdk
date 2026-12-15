@@ -1,8 +1,16 @@
 import { TalariaNodeClient } from './client.js';
 import type { CaptureContext, SeverityLevel, UserContext } from '@newtalaria/core';
-import type { TalariaNodeInitOptions } from './types.js';
+import type { NodeLogger, TalariaNodeInitOptions } from './types.js';
 
 const client = new TalariaNodeClient();
+
+const logger: NodeLogger = {
+  debug: (message, context) => client.captureMessage(message, 'debug', context),
+  info: (message, context) => client.captureMessage(message, 'info', context),
+  warning: (message, context) => client.captureMessage(message, 'warning', context),
+  error: (message, context) => client.captureMessage(message, 'error', context),
+  fatal: (message, context) => client.captureMessage(message, 'fatal', context),
+};
 
 /** HTTP-free facade so Next.js server wrappers do not pull `node:http`. */
 export const Talaria = {
@@ -23,6 +31,10 @@ export const Talaria = {
     context?: CaptureContext,
   ): Promise<void> {
     return client.captureMessage(message, level, context);
+  },
+  /** Severity-named log shortcuts; same filters as `captureMessage`. */
+  logger(): NodeLogger {
+    return logger;
   },
   setUser(user: UserContext | null): void {
     client.setUser(user);
@@ -69,7 +81,7 @@ export function getNodeClient(): TalariaNodeClient {
 }
 
 export { TalariaNodeClient } from './client.js';
-export type { CheckInSchedule, CheckInStatus, TalariaNodeInitOptions } from './types.js';
+export type { CheckInSchedule, CheckInStatus, NodeLogger, TalariaNodeInitOptions } from './types.js';
 export {
   ingestEventBatch,
   ingestSpanBatch,

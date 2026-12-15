@@ -1,4 +1,4 @@
-import type { CoreInitOptions } from '@newtalaria/core';
+import type { CaptureContext, CoreInitOptions } from '@newtalaria/core';
 
 export interface TalariaNodeInitOptions extends CoreInitOptions {
   /** Disable process `uncaughtException` / `unhandledRejection` handlers. */
@@ -8,12 +8,21 @@ export interface TalariaNodeInitOptions extends CoreInitOptions {
    * always skipped).
    */
   failedRequestIgnoreUrls?: string[];
-  /** Service name written on span `resource`. Default `node`. */
+  /** `service.name` on spans. Falls back to `TALARIA_SERVICE_NAME`, `OTEL_SERVICE_NAME`, then `node`. */
   serviceName?: string;
   /** Longest `flush()` / `close()` waits for sends, in ms. Default 2000. */
   flushTimeoutMs?: number;
   /** Abort a single ingest request after this many ms. Default 10000. */
   requestTimeoutMs?: number;
+}
+
+/** Severity-named shortcuts over `captureMessage` (C05). */
+export interface NodeLogger {
+  debug(message: string, context?: CaptureContext): Promise<void>;
+  info(message: string, context?: CaptureContext): Promise<void>;
+  warning(message: string, context?: CaptureContext): Promise<void>;
+  error(message: string, context?: CaptureContext): Promise<void>;
+  fatal(message: string, context?: CaptureContext): Promise<void>;
 }
 
 export type CheckInStatus = 'in_progress' | 'ok' | 'error';

@@ -74,8 +74,8 @@ export interface TalariaInitOptions {
    */
   replaysErrorAfterMs?: number;
   /**
-   * Skip the policy fetch and cache. The SDK sends errors only.
-   * Default `false`.
+   * Fetch the project policy (sampling, tracing, analytics). `false` skips the
+   * fetch and the SDK sends errors only. Default `true`.
    */
   remoteConfig?: boolean;
   /**
@@ -96,6 +96,8 @@ export interface TalariaInitOptions {
   blockSelector?: string;
   /** Optional app user id attached to events / replay start. */
   userId?: string;
+  /** `service.name` on events and spans (C09). Default `browser`. */
+  serviceName?: string;
   /** Tags merged into every captured event (per-call tags win on key conflict). */
   tags?: Record<string, string>;
   /**

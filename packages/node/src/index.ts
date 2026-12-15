@@ -16,6 +16,7 @@ export type {
   TalariaNodeInitOptions,
   CheckInSchedule,
   CheckInStatus,
+  NodeLogger,
   UserContext,
   AnalyticsCallOptions,
   AnalyticsEventKind,
