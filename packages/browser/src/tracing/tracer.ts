@@ -384,10 +384,18 @@ export class Tracer {
     }
   }
 
+  /**
+   * Snapshot the ended spans now, then send them in order.
+   *
+   * Synchronous on purpose: startNavigation() resets sampling and clears
+   * `ended` right after calling this, so reading it later on the async
+   * chain would drop the previous navigation's spans.
+   */
   flush(opts?: { keepalive?: boolean }): Promise<void> {
+    const batch = this.takeReadyBatch();
     this.flushChain = this.flushChain.then(
-      () => this.flushOnce(opts),
-      () => this.flushOnce(opts),
+      () => this.send(batch, opts),
+      () => this.send(batch, opts),
     );
     return this.flushChain;
   }
@@ -459,15 +467,15 @@ export class Tracer {
     }
   }
 
-  private async flushOnce(opts?: { keepalive?: boolean }): Promise<void> {
+  private takeReadyBatch(): PendingSpanBatch | null {
     if (this.disabled) {
       this.ended.length = 0;
-      return;
+      return null;
     }
     const keepCurrent = shouldKeepTransaction(this.sampled, this.hasError);
     const keepDocument = this.documentLoad?.sampled === true;
     if (!keepCurrent && !keepDocument) {
-      return;
+      return null;
     }
 
     const ready = this.ended.filter((span) => {
@@ -475,7 +483,7 @@ export class Tracer {
       if (span.data.name === WEB_VITAL_SPAN) return keepDocument;
       return keepCurrent;
     });
-    if (ready.length === 0) return;
+    if (ready.length === 0) return null;
 
     const extras = {
       resource: {
@@ -493,7 +501,15 @@ export class Tracer {
       span.data.flushed = true;
       return toIngestSpan(span.data, extras);
     });
+    return { ready, payload };
+  }
 
+  private async send(
+    batch: PendingSpanBatch | null,
+    opts?: { keepalive?: boolean },
+  ): Promise<void> {
+    if (!batch || this.disabled) return;
+    const { ready, payload } = batch;
     try {
       await ingestSpanBatch(this.options.transport, payload, {
         keepalive: opts?.keepalive,
@@ -512,6 +528,11 @@ export class Tracer {
       }
     }
   }
+}
+
+interface PendingSpanBatch {
+  ready: RecordingSpan[];
+  payload: IngestSpanParams[];
 }
 
 function pageloadStartTime(): Date {
