@@ -239,4 +239,4 @@ export {
   type TagMap,
 } from './utils/tags.js';
 
-export { FILTERED, isSensitiveKey, scrubValue } from './utils/scrub.js';
+export { FILTERED, isSensitiveKey, scrubValue, setScrubFields } from './utils/scrub.js';

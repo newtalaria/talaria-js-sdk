@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Added: `scrubFields` init option, extra key names for the default scrubber.
+- Fixed: the replay console and network hooks imported rrweb statically, so the whole recorder loaded up front. rrweb now loads only when replay records: the initial bundle drops from 123.8 to 43.2 KiB gzip.
+- Changed: the CDN script `talaria.browser.iife.js` is minified (222.8 to 149.5 KiB gzip).
+- Added: a bundle-size budget (`size-budget.json`, checked by `npm test`).
 - Added: `serviceName` option (C09), sent as the `service` tag and span `service.name`.
 - Added: the default scrubber from core.
 - Added: every event carries `sdkVersion`, stored as `events.sdk_version`.

@@ -58,6 +58,8 @@ export function captureRequestError(
   }
 }
 
+export { captureRequestError as onRequestError };
+
 /** Wrap a Server Action so thrown errors become events. */
 export function withServerAction<T extends (...args: never[]) => Promise<unknown>>(
   name: string,

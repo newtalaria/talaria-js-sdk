@@ -150,6 +150,13 @@ export interface CoreInitOptions {
     hint: BeforeSendHint,
   ) => BeforeSendEvent | null;
   ignoreErrors?: Array<string | RegExp>;
+  /**
+   * Extra key names whose values are replaced with `[Filtered]` in tags, extra
+   * and breadcrumb data, on top of the built-in list (password, token, secret,
+   * authorization, cookie, card fields…). Case and separators are ignored and
+   * a key that ends with a name matches. Default `[]`.
+   */
+  scrubFields?: string[];
   userId?: string;
   /**
    * Durable visitor id. Browser persists this in `localStorage`; Node generates

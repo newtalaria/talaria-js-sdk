@@ -1,7 +1,8 @@
 /**
  * Default key-name scrubber (C30). Values under sensitive keys in tags, extra
  * and breadcrumb data become `[Filtered]` before an event leaves the process.
- * Always on; extend with `beforeSend`.
+ * Always on; add your own keys with the `scrubFields` init option, or change
+ * events further with `beforeSend`.
  */
 export const FILTERED = '[Filtered]';
 
@@ -23,11 +24,31 @@ const SENSITIVE_SUFFIXES = [
   'privatekey',
 ];
 
+let extraSuffixes: string[] = [];
+
+function normalizeKey(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Adds key names to the default list (init's `scrubFields`). Matched like the
+ * defaults: case and separators ignored, and a key that ends with the name
+ * matches. Replaces the previous extra list; the defaults always stay on.
+ */
+export function setScrubFields(fields?: readonly string[] | null): void {
+  extraSuffixes = Array.isArray(fields)
+    ? fields.filter((f): f is string => typeof f === 'string').map(normalizeKey).filter(Boolean)
+    : [];
+}
+
 /** True when a key names a credential or card field (case and separators ignored). */
 export function isSensitiveKey(key: string): boolean {
-  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const normalized = normalizeKey(key);
   if (!normalized) return false;
-  return SENSITIVE_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+  return (
+    SENSITIVE_SUFFIXES.some((suffix) => normalized.endsWith(suffix)) ||
+    extraSuffixes.some((suffix) => normalized.endsWith(suffix))
+  );
 }
 
 /** Returns a copy with sensitive keys filtered, or the input when nothing matched. */

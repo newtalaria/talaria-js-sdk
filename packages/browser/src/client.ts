@@ -19,6 +19,7 @@ import {
   warnDisabledOnce,
   resolveIngestUrl,
   resolveReleaseIdentity,
+  setScrubFields,
 } from '@newtalaria/core';
 import {
   DEFAULT_IGNORE_ERRORS,
@@ -354,6 +355,7 @@ function resolveOptions(options: TalariaInitOptions): ResolvedOptions {
     env: readProcessReleaseEnv(),
   });
 
+  setScrubFields(options.scrubFields);
   return {
     baseUrl,
     apiKey,

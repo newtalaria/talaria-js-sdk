@@ -1,4 +1,4 @@
-import { errorMessage, logRateLimited, warnDisabledOnce } from '@newtalaria/core';
+import { errorMessage, logRateLimited, setScrubFields, warnDisabledOnce } from '@newtalaria/core';
 import {
   AnalyticsFacade,
   createMemoryStorage,
@@ -164,7 +164,8 @@ export class TalariaNodeClient {
       process.env.TALARIA_SERVICE_NAME ||
       process.env.OTEL_SERVICE_NAME ||
       'node';
-    
+    setScrubFields(raw.scrubFields);
+
     this.options = {
       ...raw,
       apiKey,

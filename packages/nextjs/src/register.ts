@@ -3,6 +3,8 @@
  *
  * ```ts
  * export { register, onRequestError } from '@newtalaria/nextjs/server';
+ *
+ * On the edge runtime import `onRequestError` from `@newtalaria/nextjs/edge`.
  * ```
  *
  * Then create `talaria.server.config.ts` / `talaria.edge.config.ts` that call init.

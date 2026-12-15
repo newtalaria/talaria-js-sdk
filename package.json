@@ -16,7 +16,7 @@
   ],
   "scripts": {
     "build": "npm run build -w @newtalaria/core && npm run build -w @newtalaria/cli && npm run build -w @newtalaria/browser && npm run build -w @newtalaria/node && npm run build -w @newtalaria/react && npm run build -w @newtalaria/nextjs",
-    "test": "npm run build && npm run test --workspaces --if-present",
+    "test": "npm run build && node scripts/size-budget.mjs --check && npm run test --workspaces --if-present",
     "test:core": "npm run test -w @newtalaria/core",
     "test:browser": "npm run test -w @newtalaria/browser",
     "test:node": "npm run test -w @newtalaria/node",
@@ -26,7 +26,9 @@
     "contract:generate": "node scripts/contract-types.mjs generate",
     "contract:check": "node scripts/contract-types.mjs check",
     "options": "node scripts/sdk-options.mjs",
-    "options:check": "node scripts/sdk-options.mjs --check"
+    "options:check": "node scripts/sdk-options.mjs --check",
+    "size": "node scripts/size-budget.mjs",
+    "size:check": "node scripts/size-budget.mjs --check"
   },
   "engines": {
     "node": ">=18"

@@ -1,4 +1,3 @@
-import { record } from 'rrweb';
 import { sanitizeNetworkUrl } from './privacy.js';
 import type { FailedRequestStatusCode } from '../types.js';
 import {
@@ -28,6 +27,17 @@ export type NetworkFailureKind = 'http' | 'network' | 'abort' | 'timeout';
 export type NetworkParty = 'first_party' | 'third_party';
 
 export type Teardown = () => void;
+
+type CustomEventSink = (tag: string, payload: unknown) => void;
+let customEventSink: CustomEventSink | null = null;
+
+/**
+ * The recorder sets this once rrweb has loaded, so this module never imports
+ * rrweb statically (that would put the whole recorder in the initial bundle).
+ */
+export function setReplayCustomEventSink(sink: CustomEventSink | null): void {
+  customEventSink = sink;
+}
 
 /**
  * Fire when the document becomes visible again (tab focus) or is restored
@@ -188,7 +198,7 @@ export function installConsoleHook(options: ConsoleHookOptions = {}): Teardown {
       try {
         const serializedArgs = safeSerialize(args).slice(0, 4000);
         const message = consoleMessage(args);
-        record.addCustomEvent('talaria-console', {
+        customEventSink?.('talaria-console', {
           level,
           // `message` is what the replay sidebar displays; `args` kept for tooling.
           message,
@@ -213,7 +223,7 @@ export function installConsoleHook(options: ConsoleHookOptions = {}): Teardown {
 
 function emitNetwork(meta: NetworkMeta): void {
   try {
-    record.addCustomEvent('talaria-network', {
+    customEventSink?.('talaria-network', {
       ...meta,
       timestamp: Date.now(),
     });

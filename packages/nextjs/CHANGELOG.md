@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Added (edge): `serviceName` (with `TALARIA_SERVICE_NAME` / `OTEL_SERVICE_NAME`), `scrubFields`, `sdkVersion` on every event, `withRouteHandler` / `withMiddleware` wrappers, and `captureRequestError` (also exported as `onRequestError`).
+- Changed (edge): the init type is `EdgeInitOptions` and only offers options the edge SDK uses.
+- Added (server): `onRequestError` export (alias of `captureRequestError`).
 - Removed: the `Profiler` / `withProfiler` re-exports from `@newtalaria/nextjs/client`.
 - IB3 ingest control: inherited from `@newtalaria/browser`, `@newtalaria/node` and `@newtalaria/core`. `ingest_blocked` backs off; one warning; the host app is never blocked.
 
