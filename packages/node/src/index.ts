@@ -1,7 +1,6 @@
 export {
   TalariaNodeClient,
   getNodeClient,
-  ingestEvent,
   ingestEventBatch,
   ingestSpanBatch,
   ingestAnalyticsEventBatch,
@@ -78,7 +77,7 @@ export function handleHttpRequest(req: IncomingMessage, res: ServerResponse): vo
   }
 }
 
-export { wrapDuckDB, wrapMysql2, wrapPg, wrapQueryable, wrapRedis } from './db/index.js';
+export { wrapMysql2, wrapPg, wrapQueryable, wrapRedis } from './db/index.js';
 export { wrapModelFetch } from './model_http.js';
 
 export default Talaria;

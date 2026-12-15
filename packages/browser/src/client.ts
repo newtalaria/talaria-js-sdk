@@ -36,7 +36,6 @@ import {
   type BrowserContext,
 } from './utils/browser_context.js';
 import {
-  maxSeverity,
   normalizeSeverity,
   severityAtLeast,
 } from './utils/severity.js';
@@ -139,8 +138,6 @@ import {
 } from './tracing/instrument_http.js';
 import { formatTraceparent } from './tracing/traceparent.js';
 import { Tracer } from './tracing/tracer.js';
-import { installConsentAdapters } from './consent/install.js';
-import type { MeasurementSignal } from './consent/types.js';
 
 const PLATFORM_JAVASCRIPT = 'javascript';
 /** End the pageload/navigation root this long after the last child span. */
@@ -157,16 +154,6 @@ function currentLocation(): { origin?: string; href?: string; pathname?: string 
 }
 
 /** Keys that belong on first-class exception / stack fields — never in extra. */
-const EXTRA_LOCATION_KEYS = new Set([
-  'exception_class',
-  'file',
-  'line',
-  'code',
-  'filename',
-  'lineno',
-  'colno',
-]);
-
 export {
   computeErrorClipDeadlineMs,
   fitCompressedPrefix,
@@ -269,19 +256,6 @@ function networkExceptionData(
       },
     ],
   };
-}
-
-/** Drop legacy location / exception_class keys from capture extra. */
-function scrubLegacyExceptionExtra(
-  extra: Record<string, unknown> | undefined,
-): Record<string, unknown> | undefined {
-  if (!extra) return undefined;
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(extra)) {
-    if (EXTRA_LOCATION_KEYS.has(key)) continue;
-    out[key] = value;
-  }
-  return Object.keys(out).length ? out : undefined;
 }
 
 function buildExceptionFromError(
@@ -388,7 +362,6 @@ function resolveOptions(options: TalariaInitOptions): ResolvedOptions {
     releaseRefKind: identity.releaseRefKind,
     minLevel:
       normalizeSeverity(String(options.minLevel ?? 'debug')) ?? 'debug',
-    enforceDefaultLevel: Boolean(options.enforceDefaultLevel),
     loggers: normalizeLoggerPresets(options.loggers),
     sampleRate: 1,
     remoteConfig: options.remoteConfig !== false,
@@ -408,10 +381,7 @@ function resolveOptions(options: TalariaInitOptions): ResolvedOptions {
     captureFailedRequests: options.captureFailedRequests ?? true,
     captureNetworkErrors: options.captureNetworkErrors ?? true,
     networkErrorOrigins: options.networkErrorOrigins ?? [],
-    includeNetworkUrlQuery:
-      options.captureRequestQueryParameters ??
-      options.includeNetworkUrlQuery ??
-      false,
+    includeNetworkUrlQuery: options.captureRequestQueryParameters ?? false,
     failedRequestStatusCodes: options.failedRequestStatusCodes ?? [[500, 599]],
     failedRequestIgnoreUrls: options.failedRequestIgnoreUrls ?? [],
     inAppAllowUrls: options.inAppAllowUrls ?? [],
@@ -548,15 +518,8 @@ export class TalariaClient {
   /** Continuous upload for the whole page session (session sample hit). */
   private sessionSampled = false;
   private uploadEnabled = false;
-  /** Project policy allows replay. Visitor measurement can still hold it. */
+  /** Project policy allows replay. */
   private replayPolicyEnabled = false;
-  /**
-   * `unknown` means no recognized banner. Replay follows project policy and
-   * analytics waits for `optIn` / `publicAnalytics`.
-   */
-  private measurement: MeasurementSignal | 'unknown' = 'unknown';
-  /** CookieYes / Cookiebot decision. Wins over Consent Mode once it is grant or deny. */
-  private nativeMeasurement: MeasurementSignal | null = null;
   private startedOnServer = false;
   private finishedOnServer = false;
   private segmentIndex = 0;
@@ -864,13 +827,6 @@ export class TalariaClient {
       });
     }
 
-    this.teardowns.push(
-      installConsentAdapters({
-        native: (signal) => this.onNativeMeasurement(signal),
-        consentMode: (signal) => this.onConsentMode(signal),
-      }),
-    );
-
     this.bootstrapPolicy();
   }
 
@@ -930,10 +886,6 @@ export class TalariaClient {
     if (!this.options.enableAnalytics) {
       this.analyticsFacade?.disable();
       this.heatmaps?.disable();
-    } else if (this.measurement === 'granted') {
-      this.analyticsFacade?.optIn();
-    } else if (this.measurementBlocksReplay()) {
-      this.analyticsFacade?.optOut();
     } else if (this.options.publicAnalytics) {
       this.analyticsFacade?.optIn();
     }
@@ -1030,53 +982,9 @@ export class TalariaClient {
     return this.linkableReplayId;
   }
 
-  private onNativeMeasurement(signal: MeasurementSignal): void {
-    if (signal === 'pending') {
-      if (this.measurement !== 'unknown') return;
-      this.nativeMeasurement = 'pending';
-      this.onMeasurement('pending');
-      return;
-    }
-    this.nativeMeasurement = signal;
-    this.onMeasurement(signal);
-  }
-
-  private onConsentMode(signal: MeasurementSignal): void {
-    if (
-      this.nativeMeasurement === 'granted' ||
-      this.nativeMeasurement === 'denied'
-    ) {
-      return;
-    }
-    this.onMeasurement(signal);
-  }
-
-  private onMeasurement(signal: MeasurementSignal): void {
-    this.measurement = signal;
-    this.applyMeasurement();
-  }
-
-  /** Analytics, heatmaps, and replay follow the latest banner signal. */
-  private applyMeasurement(): void {
-    if (!this.options) return;
-    if (this.measurement === 'granted') {
-      if (this.options.enableAnalytics) this.analyticsFacade?.optIn();
-      this.maybeStartReplay();
-      return;
-    }
-    if (this.measurementBlocksReplay()) {
-      this.analyticsFacade?.optOut();
-      this.holdReplay();
-    }
-  }
-
-  private measurementBlocksReplay(): boolean {
-    return this.measurement === 'denied' || this.measurement === 'pending';
-  }
-
   private maybeStartReplay(): void {
     if (!this.options || this.replayDisabled || this.recorder) return;
-    if (!this.replayPolicyEnabled || this.measurementBlocksReplay()) return;
+    if (!this.replayPolicyEnabled) return;
     this.sessionSampled = Math.random() < this.options.replaysSessionSampleRate;
     this.uploadEnabled = this.sessionSampled;
     this.recorder = startRecorder({
@@ -1093,24 +1001,6 @@ export class TalariaClient {
         await this.ensureStarted({ keepalive: false });
       });
     }
-  }
-
-  /** Stop recording and drop segments that were not sent. */
-  private holdReplay(): void {
-    this.uploadEnabled = false;
-    this.sessionSampled = false;
-    this.clearErrorClipTimer();
-    this.clearMaxDurationTimer();
-    this.recorder?.stop();
-    this.recorder = null;
-    this.buffer.clear();
-    this.startedOnServer = false;
-    this.finishedOnServer = false;
-    this.segmentIndex = 0;
-    this.uploadedCompressedBytes = 0;
-    this.uploadStartedAtMs = null;
-    this.errorClipDeadlineMs = null;
-    this.replayId = createId();
   }
 
   getTraceId(): string | null {
@@ -1361,8 +1251,7 @@ export class TalariaClient {
   }
 
   /**
-   * Logger-originated exception capture. Applies client `minLevel` only when
-   * `enforceDefaultLevel` is true.
+   * Logger-originated exception capture. The logger's own level already applied.
    * @internal
    */
   async captureExceptionFromLogger(
@@ -1372,7 +1261,7 @@ export class TalariaClient {
     return this.captureExceptionInternal(
       error,
       context,
-      this.options?.enforceDefaultLevel ?? false,
+      false,
     );
   }
 
@@ -1455,8 +1344,7 @@ export class TalariaClient {
   }
 
   /**
-   * Logger-originated message capture. Applies client `minLevel` only when
-   * `enforceDefaultLevel` is true.
+   * Logger-originated message capture. The logger's own level already applied.
    * @internal
    */
   async captureMessageFromLogger(
@@ -1468,7 +1356,7 @@ export class TalariaClient {
       message,
       level,
       context,
-      this.options?.enforceDefaultLevel ?? false,
+      false,
     );
   }
 
@@ -1534,15 +1422,6 @@ export class TalariaClient {
     if (!this.options) return;
     this.options.minLevel =
       normalizeSeverity(String(level)) ?? this.options.minLevel;
-  }
-
-  isEnforceDefaultLevel(): boolean {
-    return this.options?.enforceDefaultLevel ?? false;
-  }
-
-  setEnforceDefaultLevel(enforce: boolean): void {
-    if (!this.options) return;
-    this.options.enforceDefaultLevel = enforce;
   }
 
   isLevelEnabled(level: SeverityLevel): boolean {
@@ -1732,8 +1611,6 @@ export class TalariaClient {
     this.sessionSampled = false;
     this.uploadEnabled = false;
     this.replayPolicyEnabled = false;
-    this.measurement = 'unknown';
-    this.nativeMeasurement = null;
     this.startedOnServer = false;
     this.finishedOnServer = false;
     this.segmentIndex = 0;
@@ -1886,8 +1763,7 @@ export class TalariaClient {
 
     if (
       isErrorLike &&
-      !this.sessionSampled &&
-      !this.measurementBlocksReplay()
+      !this.sessionSampled
     ) {
       if (!this.uploadEnabled) {
         if (Math.random() < this.options.replaysOnErrorSampleRate) {
@@ -1965,7 +1841,7 @@ export class TalariaClient {
     const queuedMs = Math.max(0, Date.now() - occurredAt.getTime());
 
     const tags = applyReplayCaptureTags(appTags, errorClipOutcome);
-    const scrubbedContextExtra = scrubLegacyExceptionExtra(contextExtra);
+    const scrubbedContextExtra = contextExtra;
     const extra = mergeReplayCaptureExtra(
       {
         ...(this.browserContext
@@ -3168,8 +3044,7 @@ export class TalariaClient {
 
 /**
  * Scoped logger / capture surface from `Talaria.logger` / `withTags`.
- * Inherits tags and an optional assigned minLevel (may raise or lower vs default
- * unless `enforceDefaultLevel` is true).
+ * Inherits tags and an optional assigned minLevel (may raise or lower vs default).
  */
 export interface ScopedTalaria {
   debug(message: string, context?: CaptureContext): Promise<void>;
@@ -3197,8 +3072,6 @@ export interface ScopedTalaria {
   getMinLevel(): SeverityLevel;
 }
 
-/** @deprecated Use {@link ScopedTalaria} — same type, logger-oriented name. */
-export type TalariaLogger = ScopedTalaria;
 
 function createScopedTalaria(
   client: TalariaClient,
@@ -3206,11 +3079,7 @@ function createScopedTalaria(
   scopeMinLevel?: SeverityLevel,
 ): ScopedTalaria {
   const effectiveMin = (): SeverityLevel => {
-    const assigned = scopeMinLevel ?? client.getMinLevel();
-    if (client.isEnforceDefaultLevel()) {
-      return maxSeverity(client.getMinLevel(), assigned);
-    }
-    return assigned;
+    return scopeMinLevel ?? client.getMinLevel();
   };
 
   const mergeContext = (context?: CaptureContext): CaptureContext => ({

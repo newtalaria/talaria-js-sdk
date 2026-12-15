@@ -146,7 +146,6 @@ export interface CoreInitOptions {
   /** `branch` or `tag` when the SDK resolved the release from CI. */
   releaseRefKind?: 'branch' | 'tag';
   minLevel?: SeverityLevel;
-  enforceDefaultLevel?: boolean;
   loggers?: Record<string, LoggerPreset>;
   sampleRate?: number;
   beforeSend?: (

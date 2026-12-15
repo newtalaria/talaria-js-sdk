@@ -79,54 +79,6 @@ describe('captureException exception payload', () => {
     }
   });
 
-  it('scrubs legacy exception_class / file / line / code from extra', async () => {
-    let body: Record<string, unknown> | null = null;
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-      return new Response(JSON.stringify({}), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-    }) as typeof fetch;
-
-    try {
-      const client = new TalariaClient();
-      client.init({
-        url: 'http://localhost:8080',
-        apiKey: 'tal_pk_test_nz1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1zu896',
-        replaysSessionSampleRate: 0,
-        replaysOnErrorSampleRate: 0,
-        disableDefaultIntegrations: true,
-      });
-
-      await client.captureException(new Error('legacy'), {
-        extra: {
-          exception_class: 'ShouldNotAppear',
-          file: 'x.js',
-          line: 1,
-          code: 'E',
-          keep_me: true,
-        },
-      });
-      await client.flush();
-      await client.close();
-
-      const input = eventInput(body);
-      const extra = JSON.parse(String(input.extraJson ?? '{}')) as Record<
-        string,
-        unknown
-      >;
-      assert.equal(extra.exception_class, undefined);
-      assert.equal(extra.file, undefined);
-      assert.equal(extra.line, undefined);
-      assert.equal(extra.code, undefined);
-      assert.equal(extra.keep_me, true);
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-  });
-
   it('marks unhandledrejection as handled: false', async () => {
     let body: Record<string, unknown> | null = null;
     const originalFetch = globalThis.fetch;

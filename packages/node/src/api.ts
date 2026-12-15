@@ -69,7 +69,6 @@ export function getNodeClient(): TalariaNodeClient {
 export { TalariaNodeClient } from './client.js';
 export type { TalariaNodeInitOptions } from './types.js';
 export {
-  ingestEvent,
   ingestEventBatch,
   ingestSpanBatch,
   ingestAnalyticsEventBatch,

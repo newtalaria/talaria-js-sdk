@@ -1,6 +1,6 @@
 # `@newtalaria/react`
 
-Talaria SDK for React. Re-exports [`@newtalaria/browser`](https://www.npmjs.com/package/@newtalaria/browser) and adds an `ErrorBoundary`, React 19 error hooks, a `Profiler`, and optional React Router instrumentation.
+Talaria SDK for React. Re-exports [`@newtalaria/browser`](https://www.npmjs.com/package/@newtalaria/browser) and adds an `ErrorBoundary` and React 19 error hooks, and optional React Router instrumentation.
 
 Docs: [React SDK](https://www.newtalaria.com/docs/sdk/react)
 

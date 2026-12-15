@@ -1,7 +1,6 @@
 export {
   Talaria,
   TalariaClient,
-  ingestEvent,
   ingestEventBatch,
   ingestSpanBatch,
   parseTraceparent,
@@ -25,7 +24,6 @@ export type {
 
 export { ErrorBoundary, type ErrorBoundaryFallback, type ErrorBoundaryProps } from './error_boundary.js';
 export { reactErrorHandler, type ReactErrorInfo } from './error_handler.js';
-export { Profiler, withProfiler, type ProfilerProps } from './profiler.js';
 export {
   instrumentReactRouter,
   type RouterLocation,

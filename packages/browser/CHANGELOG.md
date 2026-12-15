@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Removed (greenfield cleanup): the CookieYes, Cookiebot and Google Consent Mode adapters. Call `Talaria.analytics.optIn()` / `optOut()` from your consent tool's callback.
+- Removed: `enforceDefaultLevel` and `isEnforceDefaultLevel`/`setEnforceDefaultLevel` (scoped loggers use their own level), the `includeNetworkUrlQuery` alias (use `captureRequestQueryParameters`), the `TalariaLogger` type alias (use `ScopedTalaria`), the legacy `exception_class`/`location` extra scrub, and the deprecated `ingestEvent` export.
 - Fixed: on SPA navigation the previous pageload or navigation spans were dropped, because `startNavigation()` cleared the ended spans before the async flush ran. `flush()` now snapshots the ended spans synchronously.
 - IB3 ingest control: on `ingest_blocked`, back off for `retryAfterSeconds` (15 minutes to 24 hours), log one warning and stop sending for the page. `GET /v1/sdk-config` is checked before the first send of a page load; a block is remembered in `sessionStorage` for the tab session. `forbidden_origin` permanently stops ingest for the page only.
 

@@ -32,15 +32,11 @@
     "@newtalaria/core": "^0.6.1"
   },
   "peerDependencies": {
-    "@duckdb/node-api": ">=1",
     "ioredis": ">=5",
     "mysql2": ">=3",
     "pg": ">=8"
   },
   "peerDependenciesMeta": {
-    "@duckdb/node-api": {
-      "optional": true
-    },
     "pg": {
       "optional": true
     },
