@@ -14,6 +14,8 @@ export type {
   SeverityLevel,
   Span,
   TalariaNodeInitOptions,
+  CheckInSchedule,
+  CheckInStatus,
   UserContext,
   AnalyticsCallOptions,
   AnalyticsEventKind,

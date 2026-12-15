@@ -9,6 +9,8 @@ export interface ServerpodTransportOptions {
   apiKey: string;
   /** Shared gate for `ingest_blocked`. Created if omitted. */
   blockGate?: IngestBlockGate;
+  /** Abort each request after this many ms when the caller passes no signal. Off by default. */
+  requestTimeoutMs?: number;
 }
 
 /**
@@ -50,6 +52,7 @@ export interface CallOptions {
 export class ServerpodTransport {
   private readonly baseUrl: string;
   private readonly apiKey: string;
+  private readonly requestTimeoutMs: number | undefined;
   readonly blockGate: IngestBlockGate;
   private caps: ServerCapabilities = {
     gzipRequests: false,
@@ -60,6 +63,14 @@ export class ServerpodTransport {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.apiKey = options.apiKey;
     this.blockGate = options.blockGate ?? new IngestBlockGate();
+    this.requestTimeoutMs =
+      options.requestTimeoutMs && options.requestTimeoutMs > 0 ? options.requestTimeoutMs : undefined;
+  }
+
+  private timeoutSignal(signal?: AbortSignal): AbortSignal | undefined {
+    if (signal || !this.requestTimeoutMs) return signal;
+    if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return undefined;
+    return AbortSignal.timeout(this.requestTimeoutMs);
   }
 
   getBaseUrl(): string {
@@ -95,6 +106,7 @@ export class ServerpodTransport {
     body: Record<string, unknown>,
     opts?: CallOptions,
   ): Promise<unknown> {
+    opts = { ...opts, signal: this.timeoutSignal(opts?.signal) };
     const path = [endpoint, method].filter((part) => part.length > 0).join('/');
     let url = `${this.baseUrl}/${path}`;
     const label = path;
@@ -156,6 +168,7 @@ export class ServerpodTransport {
     bytes: Uint8Array,
     opts?: { signal?: AbortSignal },
   ): Promise<unknown> {
+    opts = { ...opts, signal: this.timeoutSignal(opts?.signal) };
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
       params.set(key, String(value));

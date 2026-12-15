@@ -37,6 +37,8 @@ export const Talaria = {
   startSpan: client.startSpan.bind(client),
   startInactiveSpan: client.startInactiveSpan.bind(client),
   startTransaction: client.startTransaction.bind(client),
+  checkIn: client.checkIn.bind(client),
+  withMonitor: client.withMonitor.bind(client),
   setRecordQuerySpans: client.setRecordQuerySpans.bind(client),
   withoutQuerySpans: client.withoutQuerySpans.bind(client),
   resetRequestState(): void {
@@ -54,8 +56,8 @@ export const Talaria = {
   get flags() {
     return client.flags;
   },
-  flush(): Promise<void> {
-    return client.flush();
+  flush(timeoutMs?: number): Promise<void> {
+    return client.flush(timeoutMs);
   },
   close(): Promise<void> {
     return client.close();
@@ -67,7 +69,7 @@ export function getNodeClient(): TalariaNodeClient {
 }
 
 export { TalariaNodeClient } from './client.js';
-export type { TalariaNodeInitOptions } from './types.js';
+export type { CheckInSchedule, CheckInStatus, TalariaNodeInitOptions } from './types.js';
 export {
   ingestEventBatch,
   ingestSpanBatch,

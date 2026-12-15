@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added: every event carries `sdkVersion`, stored as `events.sdk_version`.
 - Removed (greenfield cleanup): the CookieYes, Cookiebot and Google Consent Mode adapters. Call `Talaria.analytics.optIn()` / `optOut()` from your consent tool's callback.
 - Removed: `enforceDefaultLevel` and `isEnforceDefaultLevel`/`setEnforceDefaultLevel` (scoped loggers use their own level), the `includeNetworkUrlQuery` alias (use `captureRequestQueryParameters`), the `TalariaLogger` type alias (use `ScopedTalaria`), the legacy `exception_class`/`location` extra scrub, and the deprecated `ingestEvent` export.
 - Fixed: on SPA navigation the previous pageload or navigation spans were dropped, because `startNavigation()` cleared the ended spans before the async flush ran. `flush()` now snapshots the ended spans synchronously.

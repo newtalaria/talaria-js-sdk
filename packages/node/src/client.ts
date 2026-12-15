@@ -30,6 +30,7 @@ import {
   type SeverityLevel,
   type Span,
   type UserContext,
+  NoopSpan,
 } from '@newtalaria/core';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,7 +38,7 @@ import { dirname } from 'node:path';
 import { SDK_NAME, SDK_VERSION } from './sdk_meta.js';
 import { readModelErrorStamp } from './model_http.js';
 import { NodeTracer } from './tracer.js';
-import type { TalariaNodeInitOptions } from './types.js';
+import type { CheckInSchedule, CheckInStatus, TalariaNodeInitOptions } from './types.js';
 
 const PLATFORM = 'node';
 const LOG_LABEL = '@newtalaria/node';
@@ -179,13 +180,14 @@ export class TalariaNodeClient {
     this.transport = new ServerpodTransport({
       baseUrl,
       apiKey,
+      requestTimeoutMs: this.options.requestTimeoutMs ?? 10_000,
     });
     this.eventQueue = EventIngestQueue.forTransport(this.transport, (error) => {
       logRateLimited('@newtalaria/node:event ingest failed', '@newtalaria/node: event ingest failed', error);
       if (IngestError.fromUnknown(error).isPermanent) {
         this.disable(error, 'events');
       }
-    });
+    }, { sdkVersion: SDK_VERSION });
     const flushQueuedEvents = () => {
       void this.eventQueue?.flush();
     };
@@ -395,16 +397,50 @@ export class TalariaNodeClient {
     this.breadcrumbs.add(normalizeBreadcrumb(crumb));
   }
 
-  startSpan(name: string, opts?: Parameters<NodeTracer['startSpan']>[1]): Span | null {
-    return this.tracer?.startSpan(name, opts) ?? null;
+  /** Never null: a disabled client (bad key, tracing off) returns a no-op span. */
+  startSpan(name: string, opts?: Parameters<NodeTracer['startSpan']>[1]): Span {
+    return this.tracer?.startSpan(name, opts) ?? noopSpan();
   }
 
-  startInactiveSpan(name: string, opts?: Parameters<NodeTracer['startInactiveSpan']>[1]): Span | null {
-    return this.tracer?.startInactiveSpan(name, opts) ?? null;
+  startInactiveSpan(name: string, opts?: Parameters<NodeTracer['startInactiveSpan']>[1]): Span {
+    return this.tracer?.startInactiveSpan(name, opts) ?? noopSpan();
   }
 
-  startTransaction(name: string, opts?: Parameters<NodeTracer['startTransaction']>[1]): Span | null {
-    return this.tracer?.startTransaction(name, opts) ?? null;
+  startTransaction(name: string, opts?: Parameters<NodeTracer['startTransaction']>[1]): Span {
+    return this.tracer?.startTransaction(name, opts) ?? noopSpan();
+  }
+
+  /**
+   * Job check-in: `POST /v1/monitors/{slug}/check-ins` with the secret key.
+   * A schedule upserts the monitor; the environment comes from the key.
+   * Never throws; resolves false when nothing was recorded.
+   */
+  async checkIn(slug: string, status: CheckInStatus = 'ok', schedule: CheckInSchedule = {}): Promise<boolean> {
+    try {
+      if (!this.transport || !this.isEnabled() || !slug) return false;
+      const body: Record<string, unknown> = { status };
+      for (const [key, value] of Object.entries(schedule)) {
+        if (value !== undefined && value !== null && value !== '') body[key] = value;
+      }
+      await this.transport.call('v1/monitors/' + encodeURIComponent(slug), 'check-ins', body);
+      return true;
+    } catch (error) {
+      logRateLimited(LOG_LABEL + ':checkin', '@newtalaria/node: check-in failed (ignored)', error);
+      return false;
+    }
+  }
+
+  /** Run `job`, then check in ok or error with its duration. The job's own error is rethrown. */
+  async withMonitor<T>(slug: string, job: () => Promise<T> | T, schedule: CheckInSchedule = {}): Promise<T> {
+    const started = Date.now();
+    try {
+      const result = await job();
+      await this.checkIn(slug, 'ok', { ...schedule, durationSeconds: (Date.now() - started) / 1000 });
+      return result;
+    } catch (error) {
+      await this.checkIn(slug, 'error', { ...schedule, durationSeconds: (Date.now() - started) / 1000 });
+      throw error;
+    }
   }
 
   get recordsQuerySpans(): boolean {
@@ -512,16 +548,32 @@ export class TalariaNodeClient {
     }
   }
 
-  /** Never rejects: transport faults are logged, rate-limited. */
-  async flush(): Promise<void> {
+  /**
+   * Never rejects and never waits longer than `timeoutMs` (default
+   * `flushTimeoutMs`, 2000). Sends still in flight finish or abort on their own.
+   */
+  async flush(timeoutMs?: number): Promise<void> {
+    const limit = timeoutMs ?? this.options?.flushTimeoutMs ?? 2000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.all([
+      const all = Promise.all([
         this.eventQueue?.flush() ?? Promise.resolve(),
         this.tracer?.flush() ?? Promise.resolve(),
         this.analyticsFacade?.flush() ?? Promise.resolve(),
       ]);
+      const deadline = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), Math.max(0, limit));
+        (timer as { unref?: () => void }).unref?.();
+      });
+      const outcome = await Promise.race([all, deadline]);
+      if (outcome === 'timeout') {
+        all.catch(() => undefined);
+        logRateLimited(LOG_LABEL + ':flush', '@newtalaria/node: flush timed out after ' + limit + ' ms; unsent data stays queued', undefined);
+      }
     } catch (error) {
-      logRateLimited(`${LOG_LABEL}:flush`, '@newtalaria/node: flush failed (ignored)', error);
+      logRateLimited(LOG_LABEL + ':flush', '@newtalaria/node: flush failed (ignored)', error);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -701,4 +753,10 @@ function nodePolicyStorage(): SdkPolicyStorage {
 
 function nodePolicyPath(key: string): string {
   return `${tmpdir()}/talaria/${key.replace(/[^\w.-]/g, '_')}.json`;
+}
+
+const NOOP_CONTEXT = { traceId: '00000000000000000000000000000000', spanId: '0000000000000000', sampled: false };
+
+function noopSpan(): Span {
+  return new NoopSpan({ ...NOOP_CONTEXT });
 }

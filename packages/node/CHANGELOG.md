@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Added: `Talaria.checkIn(slug, status, schedule)` and `Talaria.withMonitor(slug, job, schedule)` for job check-ins (`POST /v1/monitors/{slug}/check-ins`, the environment comes from the key).
+- Changed: `flush()` and `close()` never wait longer than `flushTimeoutMs` (default 2000 ms), and each ingest request aborts after `requestTimeoutMs` (default 10000 ms). Before this, a hung ingest socket held `close()` for about 60 s.
+- Changed: `startSpan`, `startInactiveSpan` and `startTransaction` never return null. A disabled client (bad key) returns a no-op span, so `root.context` is always safe.
+- Added: every event carries `sdkVersion`, stored as `events.sdk_version`.
 - Removed: `wrapDuckDB` and the optional `@duckdb/node-api` peer dependency, and the deprecated `ingestEvent` export. pg, mysql2 and ioredis wrappers stay.
 - Fixed: HTTP request spans were never sent. `resetRequestState()` started an async flush and then cleared the ended spans before it ran, so every request trace was dropped (0.6.1). `flush()` now snapshots the ended spans synchronously, and starting a new transaction flushes the previous one first.
 - IB3 ingest control: on `ingest_blocked`, back off for `retryAfterSeconds` (15 minutes to 24 hours), log one warning and stop sending until the next check. `sdk-config.ingestBlock` can pause or resume earlier. `forbidden_origin` is a permanent in-process stop.
