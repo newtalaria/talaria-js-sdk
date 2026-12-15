@@ -1,7 +1,7 @@
 {
   "name": "@newtalaria/js-sdk",
   "private": true,
-  "description": "Talaria JavaScript SDK monorepo — @newtalaria/browser, core, node, react, nextjs",
+  "description": "Talaria JavaScript SDK monorepo \u2014 @newtalaria/browser, core, node, react, nextjs",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -24,7 +24,9 @@
     "test:nextjs": "npm run test -w @newtalaria/nextjs",
     "clean": "npm run clean --workspaces --if-present",
     "contract:generate": "node scripts/contract-types.mjs generate",
-    "contract:check": "node scripts/contract-types.mjs check"
+    "contract:check": "node scripts/contract-types.mjs check",
+    "options": "node scripts/sdk-options.mjs",
+    "options:check": "node scripts/sdk-options.mjs --check"
   },
   "engines": {
     "node": ">=18"

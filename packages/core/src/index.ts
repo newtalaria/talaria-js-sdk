@@ -238,3 +238,5 @@ export {
   warnSuspiciousTags,
   type TagMap,
 } from './utils/tags.js';
+
+export { FILTERED, isSensitiveKey, scrubValue } from './utils/scrub.js';

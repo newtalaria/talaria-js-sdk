@@ -72,6 +72,7 @@ export class TalariaNodeClient {
     tracingEnabled: boolean;
     tracesSampleRate: number;
     sampleRate: number;
+    releaseRefKind?: 'branch' | 'tag';
     disableDefaultIntegrations: boolean;
     remoteConfig: boolean;
   }) | null = null;
@@ -158,8 +159,10 @@ export class TalariaNodeClient {
       env: process.env,
     });
     // N3: Read OTEL_* vars with precedence: code > TALARIA_* > OTEL_* > default
-    const serviceName = raw.serviceName ?? 
-      process.env.OTEL_SERVICE_NAME ?? 
+    const serviceName =
+      raw.serviceName ||
+      process.env.TALARIA_SERVICE_NAME ||
+      process.env.OTEL_SERVICE_NAME ||
       'node';
     
     this.options = {

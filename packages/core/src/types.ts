@@ -143,11 +143,8 @@ export interface CoreInitOptions {
   apiKey?: string;
   release?: string;
   commitSha?: string;
-  /** `branch` or `tag` when the SDK resolved the release from CI. */
-  releaseRefKind?: 'branch' | 'tag';
   minLevel?: SeverityLevel;
   loggers?: Record<string, LoggerPreset>;
-  sampleRate?: number;
   beforeSend?: (
     event: BeforeSendEvent,
     hint: BeforeSendHint,
@@ -161,8 +158,8 @@ export interface CoreInitOptions {
   anonymousId?: string;
   tags?: Record<string, string>;
   /**
-   * Skip the policy fetch and cache. The SDK sends errors only.
-   * Default `false`.
+   * Fetch the project policy (sampling, tracing, analytics). `false` skips the
+   * fetch and the SDK sends errors only. Default `true`.
    */
   remoteConfig?: boolean;
 }

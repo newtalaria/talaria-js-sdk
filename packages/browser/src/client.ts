@@ -376,7 +376,11 @@ function resolveOptions(options: TalariaInitOptions): ResolvedOptions {
     inlineStylesheet: options.inlineStylesheet ?? false,
     blockSelector: options.blockSelector ?? '',
     userId: options.userId,
-    tags: mergeTags(options.tags),
+    tags: mergeTags(
+      options.serviceName?.trim()
+        ? { ...options.tags, service: options.serviceName.trim() }
+        : options.tags,
+    ),
     disableDefaultIntegrations: options.disableDefaultIntegrations ?? false,
     captureFailedRequests: options.captureFailedRequests ?? true,
     captureNetworkErrors: options.captureNetworkErrors ?? true,

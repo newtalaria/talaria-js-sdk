@@ -9,6 +9,7 @@ import type {
   StackTrace,
 } from '../types.js';
 import type { ServerpodTransport } from './serverpod.js';
+import { scrubJson, scrubValue } from '../utils/scrub.js';
 
 export interface IngestEventParams {
   message: string;
@@ -62,14 +63,14 @@ function serializeEvent(params: IngestEventParams): Record<string, unknown> {
   if (params.replayId) input.replayId = params.replayId;
   if (params.requestId) input.requestId = params.requestId;
   if (params.url) input.url = params.url;
-  if (params.tags) input.tags = params.tags;
-  if (params.extraJson) input.extraJson = params.extraJson;
+  if (params.tags) input.tags = scrubValue(params.tags);
+  if (params.extraJson) input.extraJson = scrubJson(params.extraJson);
   if (params.userAgent) input.userAgent = params.userAgent;
   if (params.timestamp) input.timestamp = params.timestamp;
   if (params.traceId) input.traceId = params.traceId;
   if (params.spanId) input.spanId = params.spanId;
   if (params.breadcrumbs && params.breadcrumbs.length) {
-    input.breadcrumbs = params.breadcrumbs.map(serializeBreadcrumb);
+    input.breadcrumbs = scrubValue(params.breadcrumbs.map(serializeBreadcrumb));
   }
   return input;
 }
