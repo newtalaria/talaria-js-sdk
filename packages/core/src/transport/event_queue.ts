@@ -38,13 +38,24 @@ export class EventIngestQueue {
   static forTransport(
     transport: ServerpodTransport,
     onError?: (error: unknown) => void,
-    stamp?: { sdkVersion?: string },
+    stamp?: {
+      sdkVersion?: string;
+      /** Read at send time, so a later init or option change applies. */
+      service?: () => { serviceName?: string; serviceVersion?: string };
+    },
   ): EventIngestQueue {
     return new EventIngestQueue(async (events, opts) => {
       const sdkVersion = stamp?.sdkVersion;
-      const stamped = sdkVersion
-        ? events.map((event) => (event.sdkVersion ? event : { ...event, sdkVersion }))
-        : events;
+      const service = stamp?.service?.() ?? {};
+      const stamped =
+        sdkVersion || service.serviceName || service.serviceVersion
+          ? events.map((event) => ({
+              ...event,
+              sdkVersion: event.sdkVersion ?? sdkVersion,
+              serviceName: event.serviceName ?? service.serviceName,
+              serviceVersion: event.serviceVersion ?? service.serviceVersion,
+            }))
+          : events;
       await ingestEventBatch(transport, stamped, opts);
     }, onError);
   }

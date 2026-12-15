@@ -20,6 +20,7 @@ import {
   resolveIngestUrl,
   resolveReleaseIdentity,
   setScrubFields,
+  normalizeServiceField,
 } from '@newtalaria/core';
 import {
   DEFAULT_IGNORE_ERRORS,
@@ -378,11 +379,9 @@ function resolveOptions(options: TalariaInitOptions): ResolvedOptions {
     inlineStylesheet: options.inlineStylesheet ?? false,
     blockSelector: options.blockSelector ?? '',
     userId: options.userId,
-    tags: mergeTags(
-      options.serviceName?.trim()
-        ? { ...options.tags, service: options.serviceName.trim() }
-        : options.tags,
-    ),
+    serviceName: normalizeServiceField(options.serviceName) ?? 'browser',
+    serviceVersion: normalizeServiceField(options.serviceVersion) ?? normalizeServiceField(identity.release),
+    tags: mergeTags(options.tags),
     disableDefaultIntegrations: options.disableDefaultIntegrations ?? false,
     captureFailedRequests: options.captureFailedRequests ?? true,
     captureNetworkErrors: options.captureNetworkErrors ?? true,
@@ -660,7 +659,13 @@ export class TalariaClient {
       if (isPermanentIngestError(error)) {
         this.disableIngestAfterPermanentError(error, 'events');
       }
-    }, { sdkVersion: SDK_VERSION });
+    }, {
+      sdkVersion: SDK_VERSION,
+      service: () => ({
+        serviceName: this.options?.serviceName,
+        serviceVersion: this.options?.serviceVersion,
+      }),
+    });
     this.identity = new IdentityStore(createWebStorage());
     const loc = currentLocation();
     const referrer =
@@ -1067,6 +1072,10 @@ export class TalariaClient {
       getSpanId: () => this.getSpanId(),
       getPlatform: () => PLATFORM_JAVASCRIPT,
       getRelease: () => this.options?.release,
+      getService: () => ({
+        serviceName: this.options?.serviceName,
+        serviceVersion: this.options?.serviceVersion,
+      }),
       getPageContext: () => this.pageContext(),
       getRuntimeContext: () => this.analyticsRuntimeContext(),
       getExtraProperties: () => this.flagsClient?.stampTags(),
@@ -2278,12 +2287,12 @@ export class TalariaClient {
     if (!this.options?.tracingEnabled || !this.transport) return;
 
     const resource: Record<string, string> = {
-      'service.name': this.options.tags?.service || 'browser',
+      'service.name': this.options.serviceName,
       'telemetry.sdk.name': SDK_NAME,
       'telemetry.sdk.version': SDK_VERSION,
     };
-    if (this.options.release) {
-      resource['service.version'] = this.options.release;
+    if (this.options.serviceVersion) {
+      resource['service.version'] = this.options.serviceVersion;
     }
 
     this.tracer = new Tracer({

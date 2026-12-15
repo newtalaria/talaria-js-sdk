@@ -213,7 +213,15 @@
           "required": false,
           "default": "browser",
           "env": null,
-          "description": "`service.name` on events and spans (C09). Default `browser`."
+          "description": "`service.name` on events, analytics and spans (C09). Default `browser`."
+        },
+        {
+          "name": "serviceVersion",
+          "type": "string",
+          "required": false,
+          "default": "the",
+          "env": null,
+          "description": "`service.version` on events, analytics and spans. Default: the release."
         },
         {
           "name": "tags",
@@ -366,6 +374,14 @@
           "description": "`service.name` on spans. Falls back to `TALARIA_SERVICE_NAME`, `OTEL_SERVICE_NAME`, then `node`."
         },
         {
+          "name": "serviceVersion",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "env": "TALARIA_SERVICE_VERSION",
+          "description": "`service.version` on events, analytics and spans. Falls back to `TALARIA_SERVICE_VERSION`, then the release."
+        },
+        {
           "name": "tags",
           "type": "Record<string, string>",
           "required": false,
@@ -431,9 +447,17 @@
           "name": "serviceName",
           "type": "string",
           "required": false,
-          "default": "unset",
+          "default": null,
           "env": "TALARIA_SERVICE_NAME",
-          "description": "Service name on edge events (the `service` tag). Falls back to `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`. Default unset."
+          "description": "`service.name` on edge events. Falls back to `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`, then `edge`."
+        },
+        {
+          "name": "serviceVersion",
+          "type": "string",
+          "required": false,
+          "default": "the",
+          "env": "TALARIA_SERVICE_VERSION",
+          "description": "`service.version` on edge events. Default: the release."
         },
         {
           "name": "tags",

@@ -1,4 +1,4 @@
-import { errorMessage, logRateLimited, setScrubFields, warnDisabledOnce } from '@newtalaria/core';
+import { errorMessage, logRateLimited, normalizeServiceField, setScrubFields, warnDisabledOnce } from '@newtalaria/core';
 import {
   AnalyticsFacade,
   createMemoryStorage,
@@ -160,10 +160,14 @@ export class TalariaNodeClient {
     });
     // N3: Read OTEL_* vars with precedence: code > TALARIA_* > OTEL_* > default
     const serviceName =
-      raw.serviceName ||
-      process.env.TALARIA_SERVICE_NAME ||
-      process.env.OTEL_SERVICE_NAME ||
+      normalizeServiceField(raw.serviceName) ||
+      normalizeServiceField(process.env.TALARIA_SERVICE_NAME) ||
+      normalizeServiceField(process.env.OTEL_SERVICE_NAME) ||
       'node';
+    const serviceVersion =
+      normalizeServiceField(raw.serviceVersion) ||
+      normalizeServiceField(process.env.TALARIA_SERVICE_VERSION) ||
+      normalizeServiceField(identity.release);
     setScrubFields(raw.scrubFields);
 
     this.options = {
@@ -171,6 +175,7 @@ export class TalariaNodeClient {
       apiKey,
       baseUrl,
       serviceName,
+      serviceVersion,
       release: identity.release,
       commitSha: identity.commitSha,
       releaseRefKind: identity.releaseRefKind,
@@ -191,7 +196,13 @@ export class TalariaNodeClient {
       if (IngestError.fromUnknown(error).isPermanent) {
         this.disable(error, 'events');
       }
-    }, { sdkVersion: SDK_VERSION });
+    }, {
+      sdkVersion: SDK_VERSION,
+      service: () => ({
+        serviceName: this.options?.serviceName,
+        serviceVersion: this.options?.serviceVersion,
+      }),
+    });
     const flushQueuedEvents = () => {
       void this.eventQueue?.flush();
     };
@@ -241,6 +252,7 @@ export class TalariaNodeClient {
         'telemetry.sdk.name': SDK_NAME,
         'telemetry.sdk.version': SDK_VERSION,
       };
+      if (this.options.serviceVersion) resource['service.version'] = this.options.serviceVersion;
       
       // Parse OTEL_RESOURCE_ATTRIBUTES (k1=v1,k2=v2 format)
       const otelAttrs = process.env.OTEL_RESOURCE_ATTRIBUTES;
@@ -373,6 +385,10 @@ export class TalariaNodeClient {
       getSpanId: () => this.getSpanId(),
       getPlatform: () => PLATFORM,
       getRelease: () => this.options?.release,
+      getService: () => ({
+        serviceName: this.options?.serviceName,
+        serviceVersion: this.options?.serviceVersion,
+      }),
       getPageContext: () => ({}),
       getExtraProperties: () => this.flagsClient?.stampTags(),
       mapScreenToPage: false,

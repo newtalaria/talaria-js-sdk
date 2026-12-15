@@ -33,7 +33,8 @@ describe('edge parity (W4)', () => {
       const event = firstEvent(c.bodies[0]!);
       assert.equal(event.sdkVersion, SDK_VERSION);
       const tags = event.tags as Record<string, string>;
-      assert.equal(tags.service, 'web-edge');
+      assert.equal(event.serviceName, 'web-edge');
+      assert.equal(tags.service, undefined);
       assert.equal(tags.order_ref, '[Filtered]');
       assert.equal(JSON.parse(String(event.extraJson)).route, 'api/x');
     } finally {

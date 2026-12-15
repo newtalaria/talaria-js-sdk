@@ -17,11 +17,12 @@ const ENV = {
   release: 'TALARIA_RELEASE',
   commitSha: 'TALARIA_COMMIT_SHA',
   serviceName: 'TALARIA_SERVICE_NAME',
+  serviceVersion: 'TALARIA_SERVICE_VERSION',
 };
 const BROWSER_ENV = { apiKey: 'NEXT_PUBLIC_TALARIA_BROWSER_API_KEY or VITE_TALARIA_BROWSER_API_KEY (bundler-exposed)' };
 
 const SOURCES = [
-  { pkg: '@newtalaria/browser', file: 'packages/browser/src/types.ts', type: 'TalariaInitOptions', role: 'client', env: { ...ENV, ...BROWSER_ENV, serviceName: undefined } },
+  { pkg: '@newtalaria/browser', file: 'packages/browser/src/types.ts', type: 'TalariaInitOptions', role: 'client', env: { ...ENV, ...BROWSER_ENV, serviceName: undefined, serviceVersion: undefined } },
   { pkg: '@newtalaria/node', file: 'packages/node/src/types.ts', type: 'TalariaNodeInitOptions', role: 'server', env: ENV },
   { pkg: '@newtalaria/nextjs/edge', file: 'packages/nextjs/src/edge/index.ts', dir: 'packages/nextjs', type: 'EdgeInitOptions', role: 'edge', env: ENV },
 ];

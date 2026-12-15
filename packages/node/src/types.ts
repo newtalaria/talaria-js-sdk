@@ -10,6 +10,8 @@ export interface TalariaNodeInitOptions extends CoreInitOptions {
   failedRequestIgnoreUrls?: string[];
   /** `service.name` on spans. Falls back to `TALARIA_SERVICE_NAME`, `OTEL_SERVICE_NAME`, then `node`. */
   serviceName?: string;
+  /** `service.version` on events, analytics and spans. Falls back to `TALARIA_SERVICE_VERSION`, then the release. */
+  serviceVersion?: string;
   /** Longest `flush()` / `close()` waits for sends, in ms. Default 2000. */
   flushTimeoutMs?: number;
   /** Abort a single ingest request after this many ms. Default 10000. */

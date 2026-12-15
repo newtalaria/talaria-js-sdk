@@ -55,6 +55,8 @@ export interface AnalyticsBindings {
   getSpanId: () => string | null;
   getPlatform: () => string;
   getRelease: () => string | undefined;
+  /** OTel service.name / service.version sent with each analytics event (K-1). */
+  getService?: () => { serviceName?: string; serviceVersion?: string };
   /** Raw page URL / referrer (UTM parsed before sanitizing the wire fields). */
   getPageContext: () => AnalyticsPageContext;
   /** Parsed browser / device / traffic class. Never include raw UA here. */
@@ -260,6 +262,7 @@ export class AnalyticsFacade {
       spanId: this.bindings.getSpanId() ?? undefined,
       platform: this.bindings.getPlatform(),
       release: this.bindings.getRelease(),
+      ...this.bindings.getService?.(),
       url: ctx.url ? sanitizeTelemetryUrl(ctx.url) : undefined,
       path: ctx.path,
       title: ctx.title,

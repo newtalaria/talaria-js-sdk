@@ -12,6 +12,8 @@ export const ANALYTICS_DEFAULT_NAMES: Record<AnalyticsEventKind, string> = {
 /** Server rejects more than 200 analytics events in one batch. */
 export const MAX_ANALYTICS_BATCH = 200;
 
+import { normalizeServiceField } from '../utils/service.js';
+
 export interface IngestAnalyticsEventParams {
   eventId?: string;
   name: string;
@@ -26,6 +28,8 @@ export interface IngestAnalyticsEventParams {
   requestId?: string;
   platform?: string;
   release?: string;
+  serviceName?: string;
+  serviceVersion?: string;
   url?: string;
   path?: string;
   title?: string;
@@ -71,6 +75,10 @@ export function serializeAnalyticsEvent(
   if (params.requestId) out.requestId = params.requestId;
   if (params.platform) out.platform = params.platform;
   if (params.release) out.release = params.release;
+  const serviceName = normalizeServiceField(params.serviceName);
+  if (serviceName) out.serviceName = serviceName;
+  const serviceVersion = normalizeServiceField(params.serviceVersion);
+  if (serviceVersion) out.serviceVersion = serviceVersion;
   if (params.url) out.url = params.url;
   if (params.path) out.path = params.path;
   if (params.title) out.title = params.title;
