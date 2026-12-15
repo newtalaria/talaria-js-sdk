@@ -91,13 +91,6 @@ export async function ingestEventBatch(
   );
 }
 
-/** @deprecated Prefer {@link ingestEventBatch}. Kept as a batch of one. */
-export async function ingestEvent(
-  transport: ServerpodTransport,
-  params: IngestEventParams,
-): Promise<unknown> {
-  return ingestEventBatch(transport, [params], { keepalive: params.keepalive });
-}
 
 function serializeBreadcrumb(crumb: Breadcrumb): Record<string, unknown> {
   const out: Record<string, unknown> = {

@@ -119,7 +119,6 @@ export {
   type IngestBlockStorage,
 } from './transport/ingest_block.js';
 export {
-  ingestEvent,
   ingestEventBatch,
   type IngestEventParams,
 } from './transport/events.js';

@@ -192,7 +192,6 @@ describe('logger API', () => {
     try {
       const client = initClient({
         minLevel: 'warning',
-        enforceDefaultLevel: false,
       });
       const verbose = client.logger({
         minLevel: 'info',
@@ -209,30 +208,6 @@ describe('logger API', () => {
       assert.deepEqual(messages, ['bd-info']);
       const tags = eventOf(bodies[0]!).tags as Record<string, string>;
       assert.equal(tags.area, 'businessDirectory');
-    } finally {
-      restore();
-    }
-  });
-
-  it('enforceDefaultLevel restores hard floor', async () => {
-    const { bodies, restore } = installFetchCapture();
-    try {
-      const client = initClient({
-        minLevel: 'warning',
-        enforceDefaultLevel: true,
-      });
-      const verbose = client.logger({ minLevel: 'info' });
-      assert.equal(verbose.getMinLevel(), 'warning');
-      assert.equal(verbose.isLevelEnabled('info'), false);
-
-      await verbose.info('dropped');
-      await verbose.warning('kept');
-      await client.close();
-
-      assert.deepEqual(
-        bodies.map((b) => eventOf(b).message),
-        ['kept'],
-      );
     } finally {
       restore();
     }

@@ -99,13 +99,6 @@ export const Talaria = {
     client.setMinLevel(level);
   },
 
-  isEnforceDefaultLevel(): boolean {
-    return client.isEnforceDefaultLevel();
-  },
-
-  setEnforceDefaultLevel(enforce: boolean): void {
-    client.setEnforceDefaultLevel(enforce);
-  },
 
   isLevelEnabled(level: SeverityLevel): boolean {
     return client.isLevelEnabled(level);
@@ -186,7 +179,7 @@ export const Talaria = {
 };
 
 export { TalariaClient } from './client.js';
-export type { ScopedTalaria, TalariaLogger } from './client.js';
+export type { ScopedTalaria } from './client.js';
 export {
   AnalyticsFacade,
   ingestAnalyticsEventBatch,
@@ -274,8 +267,8 @@ export {
 } from './tracing/sampling.js';
 export { MAX_BREADCRUMBS } from './tracing/breadcrumbs.js';
 export { shouldInjectTraceparent } from './tracing/instrument_http.js';
+export { ingestEventBatch } from './transport/events.js';
 export { ingestSpanBatch } from './transport/spans.js';
-export { ingestEvent, ingestEventBatch } from './transport/events.js';
 export type { IngestSpanParams, SpanKind, SpanStatus } from './transport/spans.js';
 export type { Span } from '@newtalaria/core';
 

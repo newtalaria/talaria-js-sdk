@@ -1,10 +1,8 @@
 export {
   ErrorBoundary,
-  Profiler,
   Talaria,
   instrumentReactRouter,
   reactErrorHandler,
-  withProfiler,
 } from '@newtalaria/react';
 
 export type {

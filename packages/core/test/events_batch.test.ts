@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ingestEvent, ingestEventBatch } from '../src/transport/events.ts';
+import { ingestEventBatch } from '../src/transport/events.ts';
 import { ServerpodTransport } from '../src/transport/serverpod.ts';
 
 describe('event batch ingest', () => {
@@ -22,11 +22,11 @@ describe('event batch ingest', () => {
         baseUrl: 'http://localhost:8080',
         apiKey: 'tal_test_test',
       });
-      await ingestEvent(transport, {
+      await ingestEventBatch(transport, [{
         message: 'hello',
         level: 'error',
         anonymousId: 'anon-evt',
-      });
+      }]);
       assert.match(url, /\/v1\/events$/);
       const events = body!.events as Array<Record<string, unknown>>;
       assert.equal(events.length, 1);

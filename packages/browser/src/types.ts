@@ -43,14 +43,8 @@ export interface TalariaInitOptions {
   /**
    * Default / root minimum severity for unset scopes and direct client captures.
    * Default `'debug'` (nothing filtered). Production recommendation: `'warning'`.
-   * When `enforceDefaultLevel` is false, scoped loggers may override below this.
    */
   minLevel?: SeverityLevel;
-  /**
-   * When true, scoped loggers cannot log below `minLevel` (legacy hard floor).
-   * Default `false` — Logback/MEL-style overrides allowed.
-   */
-  enforceDefaultLevel?: boolean;
   /**
    * Named logger presets for `Talaria.logger('name')` /
    * `Talaria.logger({ name, ... })`.
@@ -131,12 +125,7 @@ export interface TalariaInitOptions {
   networkErrorOrigins?: string[];
   /**
    * Keep query strings on network telemetry URLs (after sensitive-key redaction).
-   * Default `false` — strips `?…` / `#…` so GA/ads identifiers are not stored.
-   * Prefer `captureRequestQueryParameters`.
-   */
-  includeNetworkUrlQuery?: boolean;
-  /**
-   * Alias of `includeNetworkUrlQuery`. Privacy-preserving default is `false`.
+   * Default `false`.
    */
   captureRequestQueryParameters?: boolean;
   /**
@@ -171,7 +160,6 @@ export interface ResolvedOptions {
   commitSha?: string;
   releaseRefKind?: 'branch' | 'tag';
   minLevel: SeverityLevel;
-  enforceDefaultLevel: boolean;
   loggers: Record<string, LoggerPreset>;
   sampleRate: number;
   beforeSend?: (

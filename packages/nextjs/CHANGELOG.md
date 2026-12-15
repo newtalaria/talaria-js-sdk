@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Removed: the `Profiler` / `withProfiler` re-exports from `@newtalaria/nextjs/client`.
 - IB3 ingest control: inherited from `@newtalaria/browser`, `@newtalaria/node` and `@newtalaria/core`. `ingest_blocked` backs off; one warning; the host app is never blocked.
 
 
