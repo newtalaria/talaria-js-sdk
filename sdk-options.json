@@ -4,7 +4,7 @@
   "generatedBy": "scripts/sdk-options.mjs",
   "packages": {
     "@newtalaria/browser": {
-      "version": "0.6.1",
+      "version": "0.7.0-dev.0",
       "role": "client",
       "options": [
         {
@@ -250,7 +250,7 @@
       ]
     },
     "@newtalaria/node": {
-      "version": "0.6.1",
+      "version": "0.7.0-dev.0",
       "role": "server",
       "options": [
         {
@@ -408,7 +408,7 @@
       ]
     },
     "@newtalaria/nextjs/edge": {
-      "version": "0.6.1",
+      "version": "0.7.0-dev.0",
       "role": "edge",
       "options": [
         {
