@@ -214,3 +214,28 @@ describe('Tracer transaction lifetime', () => {
     }
   });
 });
+
+describe('Tracer navigation flush (W1a regression)', () => {
+  it('sends the previous navigation spans when a new navigation starts', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const previous = globalThis.fetch;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const tracer = makeTracer(1);
+      tracer.startPageload({ name: '/first' });
+      tracer.startSpan('GET /api/first', { kind: 'client' })!.end();
+      tracer.startNavigation({ name: '/second' });
+      await tracer.flush();
+      const names = bodies.flatMap((b) =>
+        ((b.spans as Array<Record<string, unknown>>) ?? []).map((s) => String(s.name)),
+      );
+      assert.ok(names.includes('/first'), `pageload span missing: [${names.join(', ')}]`);
+      assert.ok(names.includes('GET /api/first'), `child span missing: [${names.join(', ')}]`);
+    } finally {
+      globalThis.fetch = previous;
+    }
+  });
+});

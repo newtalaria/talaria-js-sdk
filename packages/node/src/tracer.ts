@@ -39,6 +39,11 @@ export interface StartSpanOptions {
   startTime?: Date;
 }
 
+interface PendingSpanBatch {
+  ready: RecordingSpan[];
+  payload: ReturnType<typeof toIngestSpan>[];
+}
+
 const MAX_SPANS = 200;
 const MAX_SQL_SPANS = 168;
 const RESERVED_NON_SQL = 32;
@@ -109,6 +114,7 @@ export class NodeTracer {
     opts?: StartSpanOptions & { parent?: SpanContext | null },
   ): Span {
     this.endRoot();
+    if (this.ended.length > 0) void this.flush();
     const parent = opts?.parent ?? null;
     const traceId = parent?.traceId ?? createTraceId();
     const spanId = createSpanId();
@@ -161,10 +167,19 @@ export class NodeTracer {
     this.recordQuerySpans = true;
   }
 
+  /**
+   * Snapshot the ended spans now, then send them in order.
+   *
+   * The snapshot is synchronous on purpose: resetRequestState() and
+   * startTransaction() clear per-request state right after calling this, so
+   * reading `ended` later on the async chain would find it empty and drop
+   * the request's spans.
+   */
   flush(opts?: { keepalive?: boolean }): Promise<void> {
+    const batch = this.takeReadyBatch();
     this.flushChain = this.flushChain.then(
-      () => this.flushOnce(opts),
-      () => this.flushOnce(opts),
+      () => this.send(batch, opts),
+      () => this.send(batch, opts),
     );
     return this.flushChain;
   }
@@ -266,12 +281,12 @@ export class NodeTracer {
     return this.spanCount + reserve < MAX_SPANS;
   }
 
-  private async flushOnce(opts?: { keepalive?: boolean }): Promise<void> {
+  private takeReadyBatch(): PendingSpanBatch | null {
     if (this.disabled || !shouldKeepTransaction(this.sampled, this.hasError)) {
-      return;
+      return null;
     }
     const ready = this.ended.filter((span) => span.isEnded() && !span.data.flushed);
-    if (ready.length === 0) return;
+    if (ready.length === 0) return null;
     const extras = {
       resource: {
         ...this.options.resource,
@@ -286,10 +301,20 @@ export class NodeTracer {
       span.data.flushed = true;
       return toIngestSpan(span.data, extras);
     });
+    return { ready, payload };
+  }
+
+  private async send(
+    batch: PendingSpanBatch | null,
+    opts?: { keepalive?: boolean },
+  ): Promise<void> {
+    if (!batch || this.disabled) return;
     try {
-      await ingestSpanBatch(this.options.transport, payload, opts);
+      await ingestSpanBatch(this.options.transport, batch.payload, opts);
     } catch (error) {
-      for (const span of ready) span.data.flushed = false;
+      // Spans still in `ended` are retried on the next flush; spans from a
+      // request that was already reset are dropped (bounded, never re-queued).
+      for (const span of batch.ready) span.data.flushed = false;
       logRateLimited('@newtalaria/node:POST /v1/spans failed', '@newtalaria/node: POST /v1/spans failed', error);
       if (IngestError.fromUnknown(error).isPermanent) {
         this.disabled = true;

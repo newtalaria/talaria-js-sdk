@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Fixed: HTTP request spans were never sent. `resetRequestState()` started an async flush and then cleared the ended spans before it ran, so every request trace was dropped (0.6.1). `flush()` now snapshots the ended spans synchronously, and starting a new transaction flushes the previous one first.
 - IB3 ingest control: on `ingest_blocked`, back off for `retryAfterSeconds` (15 minutes to 24 hours), log one warning and stop sending until the next check. `sdk-config.ingestBlock` can pause or resume earlier. `forbidden_origin` is a permanent in-process stop.
 
 
