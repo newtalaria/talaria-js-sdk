@@ -152,6 +152,13 @@ export interface TalariaInitOptions {
    * Same-origin (`window.location.origin`) is always included.
    * Example: `['https://cdn.example.com']` for CDN-hosted app bundles.
    */
+  /**
+   * Extra key names whose values are replaced with `[Filtered]` in tags, extra
+   * and breadcrumb data, on top of the built-in list (password, token, secret,
+   * authorization, cookie, card fields…). Case and separators are ignored and
+   * a key that ends with a name matches. Default `[]`.
+   */
+  scrubFields?: string[];
   inAppOrigins?: string[];
 }
 

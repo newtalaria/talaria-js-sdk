@@ -10,12 +10,14 @@ import {
   resolveIngestUrl,
   resolveReleaseIdentity,
   readProcessReleaseEnv,
+  setScrubFields,
   type Breadcrumb,
   type CaptureContext,
   type CoreInitOptions,
   type SeverityLevel,
   type UserContext,
 } from '@newtalaria/core';
+import { SDK_VERSION } from '../sdk_meta.js';
 
 const PLATFORM = 'javascript';
 
@@ -28,10 +30,27 @@ let commitSha: string | undefined;
 let releaseRefKind: 'branch' | 'tag' | undefined;
 
 /**
+ * The edge SDK sends errors and messages only. Options it would ignore
+ * (beforeSend, ignoreErrors, minLevel, loggers, remoteConfig) are not offered.
+ */
+export interface EdgeInitOptions
+  extends Pick<CoreInitOptions, 'apiKey' | 'url' | 'release' | 'commitSha' | 'tags' | 'userId' | 'scrubFields'> {
+  /**
+   * Service name on edge events (the `service` tag). Falls back to
+   * `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`. Default unset.
+   */
+  serviceName?: string;
+}
+
+function envVar(name: string): string | undefined {
+  return typeof process !== 'undefined' ? process.env?.[name] : undefined;
+}
+
+/**
  * Never throws (D19). A missing or invalid key, or a bad option, leaves the
  * edge SDK disabled: nothing is sent and every call is a no-op. One warning.
  */
-export function initEdge(options: CoreInitOptions): void {
+export function initEdge(options: EdgeInitOptions): void {
   let apiKey = '';
   try {
     if (!options || typeof options !== 'object') throw new Error('init options must be an object');
@@ -53,6 +72,11 @@ export function initEdge(options: CoreInitOptions): void {
     scope.clear();
     if (options.userId) scope.setUser({ id: options.userId });
     if (options.tags) scope.setTags(options.tags);
+    const service = (
+      options.serviceName || envVar('TALARIA_SERVICE_NAME') || envVar('OTEL_SERVICE_NAME') || ''
+    ).trim();
+    if (service) scope.setTag('service', service);
+    setScrubFields(options.scrubFields);
     release = identity.release;
     commitSha = identity.commitSha;
     releaseRefKind = identity.releaseRefKind;
@@ -165,6 +189,7 @@ async function sendUnsafe(
         title: args.title ?? args.context?.title,
         stackTrace: args.stackTrace,
         platform: PLATFORM,
+        sdkVersion: SDK_VERSION,
         release,
         commitSha,
         releaseRefKind,
@@ -179,6 +204,51 @@ async function sendUnsafe(
   }
 }
 
+/**
+ * Next.js `onRequestError` hook for the edge runtime. Never throws.
+ */
+export function captureRequestError(
+  error: unknown,
+  request: { path?: string; method?: string },
+): void {
+  try {
+    void captureException(error, {
+      mechanism: { type: 'auto.function.nextjs.on_request_error', handled: false },
+      extra: { path: request?.path ?? '', method: request?.method ?? '', runtime: 'edge' },
+    });
+  } catch {
+    /* never breaks the request (D19) */
+  }
+}
+
+export { captureRequestError as onRequestError };
+
+/**
+ * Wrap an edge route handler or middleware: a thrown error is sent (awaited,
+ * so it is not lost when the isolate ends) and then rethrown.
+ */
+export function withRouteHandler<T extends (...args: never[]) => Promise<unknown> | unknown>(
+  name: string,
+  handler: T,
+): T {
+  return (async (...args: never[]) => {
+    try {
+      return await handler(...args);
+    } catch (error) {
+      await captureException(error, {
+        mechanism: { type: 'auto.function.nextjs.edge_handler', handled: false },
+        extra: { route: name, runtime: 'edge' },
+      });
+      throw error;
+    }
+  }) as T;
+}
+
+/** `withRouteHandler('middleware', handler)`. */
+export function withMiddleware<T extends (...args: never[]) => Promise<unknown> | unknown>(handler: T): T {
+  return withRouteHandler('middleware', handler);
+}
+
 export const Talaria = {
   init: initEdge,
   isEnabled,
@@ -190,6 +260,9 @@ export const Talaria = {
   setExtra,
   setContext,
   addBreadcrumb,
+  captureRequestError,
+  withRouteHandler,
+  withMiddleware,
 };
 
 export default Talaria;

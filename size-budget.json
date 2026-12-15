@@ -1,0 +1,8 @@
+{
+  "$comment": "Browser size budget in gzip bytes (level 9). Measured 2026-12-15: app-initial 43.2 KiB, app-lazy 108.2 KiB (rrweb + rrweb-snapshot, loaded only when replay or heatmaps record), cdn-iife 149.5 KiB. Limits are the measurement plus about 4%. Checked by npm test via scripts/size-budget.mjs --check.",
+  "limits": {
+    "app-initial-gzip": 46080,
+    "app-lazy-gzip": 114688,
+    "cdn-iife-gzip": 159744
+  }
+}

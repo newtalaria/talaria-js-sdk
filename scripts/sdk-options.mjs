@@ -23,6 +23,7 @@ const BROWSER_ENV = { apiKey: 'NEXT_PUBLIC_TALARIA_BROWSER_API_KEY or VITE_TALAR
 const SOURCES = [
   { pkg: '@newtalaria/browser', file: 'packages/browser/src/types.ts', type: 'TalariaInitOptions', role: 'client', env: { ...ENV, ...BROWSER_ENV, serviceName: undefined } },
   { pkg: '@newtalaria/node', file: 'packages/node/src/types.ts', type: 'TalariaNodeInitOptions', role: 'server', env: ENV },
+  { pkg: '@newtalaria/nextjs/edge', file: 'packages/nextjs/src/edge/index.ts', dir: 'packages/nextjs', type: 'EdgeInitOptions', role: 'edge', env: ENV },
 ];
 
 function version(dir) {
@@ -72,12 +73,12 @@ const out = {
   packages: Object.fromEntries(
     SOURCES.map((s) => [
       s.pkg,
-      { version: version(dirname(dirname(s.file))), role: s.role, options: extract(s) },
+      { version: version(s.dir ?? dirname(dirname(s.file))), role: s.role, options: extract(s) },
     ]),
   ),
   derived: {
     '@newtalaria/react': { optionsFrom: '@newtalaria/browser' },
-    '@newtalaria/nextjs': { client: '@newtalaria/browser', server: '@newtalaria/node' },
+    '@newtalaria/nextjs': { client: '@newtalaria/browser', server: '@newtalaria/node', edge: '@newtalaria/nextjs/edge' },
   },
 };
 const text = JSON.stringify(out, null, 2) + '\n';

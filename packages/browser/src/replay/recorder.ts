@@ -1,5 +1,6 @@
 import { defaultBlockSelector } from './privacy.js';
 import type { RrwebEvent } from './segment_buffer.js';
+import { setReplayCustomEventSink } from './hooks.js';
 
 export interface RecorderOptions {
   maskAllInputs: boolean;
@@ -35,6 +36,7 @@ export function startRecorder(options: RecorderOptions): RecorderHandle {
     .then((record) => {
       if (cancelled || typeof document === 'undefined' || !record) return;
       recordFn = record;
+      setReplayCustomEventSink((tag, payload) => record.addCustomEvent(tag, payload));
       try {
         stopFn = record({
           emit(event) {
@@ -73,6 +75,7 @@ export function startRecorder(options: RecorderOptions): RecorderHandle {
   return {
     stop: () => {
       cancelled = true;
+      setReplayCustomEventSink(null);
       stopFn?.();
     },
     takeFullSnapshot: () => {

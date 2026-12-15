@@ -125,7 +125,7 @@
           "required": false,
           "default": null,
           "env": null,
-          "description": "Extra origins treated as app code for `inApp` (exact origin strings). Same-origin (`window.location.origin`) is always included. Example: `['https://cdn.example.com']` for CDN-hosted app bundles."
+          "description": ""
         },
         {
           "name": "inlineStylesheet",
@@ -198,6 +198,14 @@
           "default": "15000",
           "env": null,
           "description": "How long to keep uploading after an error-sample hit (ms). - Default `15000` (~15s): cheap error clip, then finish and return to buffer mode. - `0`: Sentry-like — continue until the 5-minute max duration or page unload."
+        },
+        {
+          "name": "scrubFields",
+          "type": "string[]",
+          "required": false,
+          "default": "[]",
+          "env": null,
+          "description": "Extra key names whose values are replaced with `[Filtered]` in tags, extra and breadcrumb data, on top of the built-in list (password, token, secret, authorization, cookie, card fields…). Case and separators are ignored and a key that ends with a name matches. Default `[]`."
         },
         {
           "name": "serviceName",
@@ -342,12 +350,90 @@
           "description": "Abort a single ingest request after this many ms. Default 10000."
         },
         {
+          "name": "scrubFields",
+          "type": "string[]",
+          "required": false,
+          "default": "[]",
+          "env": null,
+          "description": "Extra key names whose values are replaced with `[Filtered]` in tags, extra and breadcrumb data, on top of the built-in list (password, token, secret, authorization, cookie, card fields…). Case and separators are ignored and a key that ends with a name matches. Default `[]`."
+        },
+        {
           "name": "serviceName",
           "type": "string",
           "required": false,
           "default": null,
           "env": "TALARIA_SERVICE_NAME",
           "description": "`service.name` on spans. Falls back to `TALARIA_SERVICE_NAME`, `OTEL_SERVICE_NAME`, then `node`."
+        },
+        {
+          "name": "tags",
+          "type": "Record<string, string>",
+          "required": false,
+          "default": null,
+          "env": null,
+          "description": ""
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "env": "TALARIA_URL",
+          "description": "Ingest origin. When omitted, the SDK derives `https://ingest-<cell>.newtalaria.com` from the API key. A `self` cell requires this or `TALARIA_URL`."
+        },
+        {
+          "name": "userId",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "env": null,
+          "description": ""
+        }
+      ]
+    },
+    "@newtalaria/nextjs/edge": {
+      "version": "0.6.1",
+      "role": "edge",
+      "options": [
+        {
+          "name": "apiKey",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "env": "TALARIA_API_KEY",
+          "description": "`tal_pk_…` in the browser, `tal_sk_…` on the server. Node also reads `TALARIA_API_KEY` when this is omitted."
+        },
+        {
+          "name": "commitSha",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "env": "TALARIA_COMMIT_SHA",
+          "description": ""
+        },
+        {
+          "name": "release",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "env": "TALARIA_RELEASE",
+          "description": ""
+        },
+        {
+          "name": "scrubFields",
+          "type": "string[]",
+          "required": false,
+          "default": "[]",
+          "env": null,
+          "description": "Extra key names whose values are replaced with `[Filtered]` in tags, extra and breadcrumb data, on top of the built-in list (password, token, secret, authorization, cookie, card fields…). Case and separators are ignored and a key that ends with a name matches. Default `[]`."
+        },
+        {
+          "name": "serviceName",
+          "type": "string",
+          "required": false,
+          "default": "unset",
+          "env": "TALARIA_SERVICE_NAME",
+          "description": "Service name on edge events (the `service` tag). Falls back to `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`. Default unset."
         },
         {
           "name": "tags",
@@ -382,7 +468,8 @@
     },
     "@newtalaria/nextjs": {
       "client": "@newtalaria/browser",
-      "server": "@newtalaria/node"
+      "server": "@newtalaria/node",
+      "edge": "@newtalaria/nextjs/edge"
     }
   }
 }

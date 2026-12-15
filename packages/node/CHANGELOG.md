@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added: `scrubFields` init option.
 - Added: `Talaria.logger()` with `debug`, `info`, `warning`, `error` and `fatal` (C05).
 - Added: `serviceName` falls back to `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`.
 - Added: the default scrubber from core.

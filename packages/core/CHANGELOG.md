@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added: `setScrubFields` and the `scrubFields` init option (extra scrubber key names; the defaults always stay on).
 - Added: default key-name scrubber (C30). Values under credential-like keys in tags, extra and breadcrumbs are sent as `[Filtered]`.
 - Removed: `sampleRate` and `releaseRefKind` from the init options (sampling comes from the project policy; the release kind is resolved from CI).
 - Docs: `remoteConfig` defaults to `true`; `false` skips the policy fetch.
