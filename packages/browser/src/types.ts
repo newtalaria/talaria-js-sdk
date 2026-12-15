@@ -96,8 +96,10 @@ export interface TalariaInitOptions {
   blockSelector?: string;
   /** Optional app user id attached to events / replay start. */
   userId?: string;
-  /** `service.name` on events and spans (C09). Default `browser`. */
+  /** `service.name` on events, analytics and spans (C09). Default `browser`. */
   serviceName?: string;
+  /** `service.version` on events, analytics and spans. Default: the release. */
+  serviceVersion?: string;
   /** Tags merged into every captured event (per-call tags win on key conflict). */
   tags?: Record<string, string>;
   /**
@@ -166,6 +168,8 @@ export interface ResolvedOptions {
   baseUrl: string;
   apiKey: string;
   release?: string;
+  serviceName: string;
+  serviceVersion?: string;
   commitSha?: string;
   releaseRefKind?: 'branch' | 'tag';
   minLevel: SeverityLevel;

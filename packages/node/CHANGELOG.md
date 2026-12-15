@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added (K-1): every event and analytics event carries top-level `serviceName` (option, then `TALARIA_SERVICE_NAME`, `OTEL_SERVICE_NAME`, `node`) and `serviceVersion` (option, then `TALARIA_SERVICE_VERSION`, then the release), also on the span resource.
 - Added: `scrubFields` init option.
 - Added: `Talaria.logger()` with `debug`, `info`, `warning`, `error` and `fatal` (C05).
 - Added: `serviceName` falls back to `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`.

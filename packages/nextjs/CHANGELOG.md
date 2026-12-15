@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Changed (K-1): edge `serviceName` (default `edge`) and new `serviceVersion` (default: the release) are sent as top-level fields, not the `service` tag.
 - Added (edge): `serviceName` (with `TALARIA_SERVICE_NAME` / `OTEL_SERVICE_NAME`), `scrubFields`, `sdkVersion` on every event, `withRouteHandler` / `withMiddleware` wrappers, and `captureRequestError` (also exported as `onRequestError`).
 - Changed (edge): the init type is `EdgeInitOptions` and only offers options the edge SDK uses.
 - Added (server): `onRequestError` export (alias of `captureRequestError`).

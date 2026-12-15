@@ -240,3 +240,4 @@ export {
 } from './utils/tags.js';
 
 export { FILTERED, isSensitiveKey, scrubValue, setScrubFields } from './utils/scrub.js';
+export { normalizeServiceField } from './utils/service.js';

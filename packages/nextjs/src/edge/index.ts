@@ -11,6 +11,7 @@ import {
   resolveReleaseIdentity,
   readProcessReleaseEnv,
   setScrubFields,
+  normalizeServiceField,
   type Breadcrumb,
   type CaptureContext,
   type CoreInitOptions,
@@ -28,6 +29,8 @@ let transport: ServerpodTransport | null = null;
 let release: string | undefined;
 let commitSha: string | undefined;
 let releaseRefKind: 'branch' | 'tag' | undefined;
+let serviceName = 'edge';
+let serviceVersion: string | undefined;
 
 /**
  * The edge SDK sends errors and messages only. Options it would ignore
@@ -36,10 +39,12 @@ let releaseRefKind: 'branch' | 'tag' | undefined;
 export interface EdgeInitOptions
   extends Pick<CoreInitOptions, 'apiKey' | 'url' | 'release' | 'commitSha' | 'tags' | 'userId' | 'scrubFields'> {
   /**
-   * Service name on edge events (the `service` tag). Falls back to
-   * `TALARIA_SERVICE_NAME`, then `OTEL_SERVICE_NAME`. Default unset.
+   * `service.name` on edge events. Falls back to `TALARIA_SERVICE_NAME`, then
+   * `OTEL_SERVICE_NAME`, then `edge`.
    */
   serviceName?: string;
+  /** `service.version` on edge events. Default: the release. */
+  serviceVersion?: string;
 }
 
 function envVar(name: string): string | undefined {
@@ -72,10 +77,13 @@ export function initEdge(options: EdgeInitOptions): void {
     scope.clear();
     if (options.userId) scope.setUser({ id: options.userId });
     if (options.tags) scope.setTags(options.tags);
-    const service = (
-      options.serviceName || envVar('TALARIA_SERVICE_NAME') || envVar('OTEL_SERVICE_NAME') || ''
-    ).trim();
-    if (service) scope.setTag('service', service);
+    serviceName =
+      normalizeServiceField(options.serviceName) ??
+      normalizeServiceField(envVar('TALARIA_SERVICE_NAME')) ??
+      normalizeServiceField(envVar('OTEL_SERVICE_NAME')) ??
+      'edge';
+    serviceVersion =
+      normalizeServiceField(options.serviceVersion) ?? normalizeServiceField(identity.release);
     setScrubFields(options.scrubFields);
     release = identity.release;
     commitSha = identity.commitSha;
@@ -190,6 +198,8 @@ async function sendUnsafe(
         stackTrace: args.stackTrace,
         platform: PLATFORM,
         sdkVersion: SDK_VERSION,
+        serviceName,
+        serviceVersion,
         release,
         commitSha,
         releaseRefKind,

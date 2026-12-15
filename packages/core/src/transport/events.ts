@@ -10,6 +10,7 @@ import type {
 } from '../types.js';
 import type { ServerpodTransport } from './serverpod.js';
 import { scrubJson, scrubValue } from '../utils/scrub.js';
+import { normalizeServiceField } from '../utils/service.js';
 
 export interface IngestEventParams {
   message: string;
@@ -23,6 +24,10 @@ export interface IngestEventParams {
   debugMeta?: DebugMeta;
   platform?: string;
   release?: string;
+  /** OTel service.name; top-level `serviceName` on the wire (K-1). */
+  serviceName?: string;
+  /** OTel service.version; top-level `serviceVersion` on the wire. */
+  serviceVersion?: string;
   commitSha?: string;
   releaseRefKind?: 'branch' | 'tag';
   userId?: string;
@@ -55,6 +60,10 @@ function serializeEvent(params: IngestEventParams): Record<string, unknown> {
   if (params.platform) input.platform = params.platform;
   if (params.sdkVersion) input.sdkVersion = params.sdkVersion;
   if (params.release) input.release = params.release;
+  const serviceName = normalizeServiceField(params.serviceName);
+  if (serviceName) input.serviceName = serviceName;
+  const serviceVersion = normalizeServiceField(params.serviceVersion);
+  if (serviceVersion) input.serviceVersion = serviceVersion;
   if (params.commitSha) input.commitSha = params.commitSha;
   if (params.releaseRefKind) input.releaseRefKind = params.releaseRefKind;
   if (params.userId) input.userId = params.userId;
