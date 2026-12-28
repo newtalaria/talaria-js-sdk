@@ -247,24 +247,44 @@ export function statusMatches(
   return false;
 }
 
-/** Shared ignore list for HTTP + network failure promotion. */
-export function buildFailedRequestIgnoreUrls(
-  failedRequestIgnoreUrls: string[],
-  talariaBaseUrl?: string,
-): string[] {
-  const ignore = [...failedRequestIgnoreUrls];
+/** Talaria's own ingest/SDK URLs, excluded from replay breadcrumbs and failure promotion. */
+export function buildTalariaIngestIgnoreUrls(talariaBaseUrl?: string): string[] {
+  const ignore: string[] = [];
   const base = (talariaBaseUrl ?? '').replace(/\/+$/, '');
   if (base) {
-    ignore.push(`${base}/events/`, `${base}/replays/`, `${base}/spans/`);
+    ignore.push(
+      `${base}/v1/`,
+      `${base}/events/`,
+      `${base}/replays/`,
+      `${base}/spans/`,
+      `${base}/analytics/`,
+      `${base}/heatmaps/`,
+      `${base}/flags/`,
+      `${base}/sdk-config`,
+    );
   }
-  // Relative or absolute Talaria RPC paths
+  // Relative or absolute Talaria RPC paths (covers direct ingest and same-origin relays).
   ignore.push(
     '/v1/events',
     '/v1/replays',
     '/v1/spans',
     '/v1/analytics',
+    '/v1/heatmaps',
+    '/v1/flags',
+    '/v1/sdk-config',
   );
   return ignore;
+}
+
+/** Shared ignore list for HTTP + network failure promotion. */
+export function buildFailedRequestIgnoreUrls(
+  failedRequestIgnoreUrls: string[],
+  talariaBaseUrl?: string,
+): string[] {
+  return [
+    ...failedRequestIgnoreUrls,
+    ...buildTalariaIngestIgnoreUrls(talariaBaseUrl),
+  ];
 }
 
 export function urlMatchesIgnoreList(url: string, ignoreUrls: string[]): boolean {
@@ -566,6 +586,9 @@ export function installNetworkHook(options: NetworkHookOptions = {}): Teardown {
     options.captureRequestQueryParameters ??
     options.includeNetworkUrlQuery ??
     false;
+  const talariaIgnoreUrls = buildTalariaIngestIgnoreUrls(
+    matchOpts.talariaBaseUrl,
+  );
 
   const handleMeta = (meta: NetworkMeta & { rawUrl: string }) => {
     const { rawUrl, ...rest } = meta;
@@ -581,7 +604,12 @@ export function installNetworkHook(options: NetworkHookOptions = {}): Teardown {
     });
     // Never let breadcrumb/promotion failures mask the original fetch error.
     try {
-      emitNetwork(enriched);
+      // Never record Talaria's own ingest/relay traffic as a replay network
+      // breadcrumb: recording each segment upload appends an rrweb event, which
+      // triggers another flush and creates a self-sustaining upload loop.
+      if (!urlMatchesIgnoreList(rawUrl, talariaIgnoreUrls)) {
+        emitNetwork(enriched);
+      }
       options.onNetwork?.(enriched);
       if (shouldPromoteFailedRequest(enriched, matchOpts)) {
         options.onFailedRequest?.(enriched);

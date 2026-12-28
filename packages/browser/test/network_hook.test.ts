@@ -6,6 +6,7 @@ import {
   installNetworkHook,
   isAllowedNetworkOrigin,
   isHttpOkStatus,
+  setReplayCustomEventSink,
   shouldPromoteFailedRequest,
   shouldPromoteNetworkError,
   type NetworkMeta,
@@ -988,6 +989,54 @@ describe('installNetworkHook XHR wrapper', () => {
       assert.equal(metas[0]!.failureKind, 'http');
     } finally {
       teardown();
+    }
+  });
+});
+
+describe('replay network breadcrumb ingest-loop guard', () => {
+  it('skips talaria-network replay events for direct ingest and relay URLs while recording app requests', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('ok', { status: 200 })) as typeof fetch;
+
+    const customEvents: Array<{ tag: string; payload: unknown }> = [];
+    setReplayCustomEventSink((tag, payload) => {
+      customEvents.push({ tag, payload });
+    });
+
+    const teardown = installNetworkHook({
+      captureFailedRequests: false,
+      captureNetworkErrors: false,
+      pageOrigin: PAGE,
+      talariaBaseUrl: 'https://app.example.com/api/t',
+    });
+
+    try {
+      // Direct ingest endpoints
+      await fetch('https://ingest-nz1.newtalaria.com/v1/replays/abc/segments', { method: 'POST' });
+      await fetch('https://ingest-nz1.newtalaria.com/v1/events', { method: 'POST' });
+      await fetch('https://ingest-nz1.newtalaria.com/v1/spans', { method: 'POST' });
+      await fetch('https://ingest-nz1.newtalaria.com/v1/analytics', { method: 'POST' });
+      await fetch('https://ingest-nz1.newtalaria.com/v1/heatmaps', { method: 'POST' });
+      await fetch('https://ingest-nz1.newtalaria.com/v1/flags/evaluate', { method: 'POST' });
+      await fetch('https://ingest-nz1.newtalaria.com/v1/sdk-config', { method: 'GET' });
+      // Same-origin relay endpoints
+      await fetch('https://app.example.com/api/t/v1/replays/abc/segments', { method: 'POST' });
+      await fetch('https://app.example.com/api/t/v1/heatmaps', { method: 'POST' });
+      await fetch('https://app.example.com/api/t/sdk-config', { method: 'GET' });
+      assert.equal(customEvents.length, 0);
+
+      // Normal app request IS still recorded as a replay network breadcrumb
+      await fetch('https://app.example.com/api/orders', { method: 'GET' });
+      assert.equal(customEvents.length, 1);
+      assert.equal(customEvents[0]!.tag, 'talaria-network');
+      assert.equal(
+        (customEvents[0]!.payload as { url: string }).url,
+        'https://app.example.com/api/orders',
+      );
+    } finally {
+      teardown();
+      setReplayCustomEventSink(null);
+      globalThis.fetch = original;
     }
   });
 });
