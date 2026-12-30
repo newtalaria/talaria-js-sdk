@@ -1,14 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## 0.7.0 - 2026-12-31
 
 - Added (K-1): `serviceName`/`serviceVersion` on event and analytics wire payloads, cleaned by `normalizeServiceField` (trim, invalid characters to `-`, max 128) so the server never rejects an event for them.
 - Added: `setScrubFields` and the `scrubFields` init option (extra scrubber key names; the defaults always stay on).
 - Added: default key-name scrubber (C30). Values under credential-like keys in tags, extra and breadcrumbs are sent as `[Filtered]`.
-- Removed: `sampleRate` and `releaseRefKind` from the init options (sampling comes from the project policy; the release kind is resolved from CI).
+- **Breaking:** Removed: `sampleRate` and `releaseRefKind` from the init options (sampling comes from the project policy; the release kind is resolved from CI).
 - Docs: `remoteConfig` defaults to `true`; `false` skips the policy fetch.
 - Added: `IngestEventParams.sdkVersion`, an `EventIngestQueue.forTransport` stamp option, and `ServerpodTransport` `requestTimeoutMs`.
-- Removed: deprecated `ingestEvent` (use `ingestEventBatch`) and the `enforceDefaultLevel` option type.
+- **Breaking:** Removed: deprecated `ingestEvent` (use `ingestEventBatch`) and the `enforceDefaultLevel` option type.
 - `EventIngestQueue` keeps the in-flight batch when ingest returns HTTP 429 / `rate_limited`, pauses sends for `retryAfterSeconds` (or 1 second when omitted, with capped exponential backoff and jitter), then retries the retained events before anything enqueued during the pause. `flush()`, timer-driven flush, and keepalive sends are ignored until the pause ends. Non-rate-limit failures still drop the batch; `disable()` clears the buffer and cancels a pending retry.
 - OpenAPI contract types: vendored `contract/v1.yaml` with `contract/SOURCE.json` pin, generated `openapi.g.ts`, and `./contract` export (`@newtalaria/core/contract`) with schema aliases and `SuccessResponse` / `RequestBody` / `QueryParams` / `PathParams` helpers. Drift gate: `npm run contract:check` at the repo root.
 - IB3 ingest control: `ingest_blocked` is not a permanent failure. The SDK backs off for `retryAfterSeconds` (clamped 15 minutes to 24 hours), logs one warning, drops the current batch and does not retry in between. After the wait it probes again, and `GET /v1/sdk-config` `ingestBlock` (`state`, `reason`, `retryAfterSeconds`) can pause or resume earlier. `forbidden_origin` is a permanent, in-process stop (not persisted across a reload).

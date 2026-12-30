@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## 0.7.0 - 2026-12-31
 
-- Removed: `Profiler` / `withProfiler` and the deprecated `ingestEvent` export.
+- **Breaking:** Removed: `Profiler` / `withProfiler` and the deprecated `ingestEvent` export.
 - IB3 ingest control: inherited from `@newtalaria/browser` / `@newtalaria/core`. `ingest_blocked` backs off; one warning; the host app is never blocked.
 
 

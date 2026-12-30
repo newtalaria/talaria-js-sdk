@@ -1,14 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## 0.7.0 - 2026-12-31
 
 - Changed (K-1): edge `serviceName` (default `edge`) and new `serviceVersion` (default: the release) are sent as top-level fields, not the `service` tag.
 - Added (edge): `serviceName` (with `TALARIA_SERVICE_NAME` / `OTEL_SERVICE_NAME`), `scrubFields`, `sdkVersion` on every event, `withRouteHandler` / `withMiddleware` wrappers, and `captureRequestError` (also exported as `onRequestError`).
 - Changed (edge): the init type is `EdgeInitOptions` and only offers options the edge SDK uses.
 - Added (server): `onRequestError` export (alias of `captureRequestError`).
-- Removed: the `Profiler` / `withProfiler` re-exports from `@newtalaria/nextjs/client`.
+- **Breaking:** Removed: the `Profiler` / `withProfiler` re-exports from `@newtalaria/nextjs/client`.
 - IB3 ingest control: inherited from `@newtalaria/browser`, `@newtalaria/node` and `@newtalaria/core`. `ingest_blocked` backs off; one warning; the host app is never blocked.
-
+- **Breaking:** `initEdge` now takes `EdgeInitOptions`; options the edge runtime ignores are no longer accepted by its types.
 
 ## 0.6.1
 

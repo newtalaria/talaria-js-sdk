@@ -1,19 +1,21 @@
 # Changelog
 
-## [Unreleased]
+## 0.7.0 - 2026-12-31
 
-- Changed (K-1): `serviceName` (default `browser`) and the new `serviceVersion` option (default: the release) are sent as top-level `serviceName`/`serviceVersion` on every event and analytics event and as the span `service.name`/`service.version`. `serviceName` no longer writes the `service` tag; `tags.service` is a plain tag.
+- Fixed: replay network breadcrumbs exclude Talaria ingest and relay URLs, preventing replay uploads from triggering more uploads (#20).
+- **Breaking:** Changed (K-1): `serviceName` (default `browser`) and the new `serviceVersion` option (default: the release) are sent as top-level `serviceName`/`serviceVersion` on every event and analytics event and as the span `service.name`/`service.version`. `serviceName` no longer writes the `service` tag; `tags.service` is a plain tag.
 - Added: `scrubFields` init option, extra key names for the default scrubber.
 - Fixed: the replay console and network hooks imported rrweb statically, so the whole recorder loaded up front. rrweb now loads only when replay records: the initial bundle drops from 123.8 to 43.2 KiB gzip.
 - Changed: the CDN script `talaria.browser.iife.js` is minified (222.8 to 149.5 KiB gzip).
 - Added: a bundle-size budget (`size-budget.json`, checked by `npm test`).
 - Added: the default scrubber from core.
 - Added: every event carries `sdkVersion`, stored as `events.sdk_version`.
-- Removed (greenfield cleanup): the CookieYes, Cookiebot and Google Consent Mode adapters. Call `Talaria.analytics.optIn()` / `optOut()` from your consent tool's callback.
-- Removed: `enforceDefaultLevel` and `isEnforceDefaultLevel`/`setEnforceDefaultLevel` (scoped loggers use their own level), the `includeNetworkUrlQuery` alias (use `captureRequestQueryParameters`), the `TalariaLogger` type alias (use `ScopedTalaria`), the legacy `exception_class`/`location` extra scrub, and the deprecated `ingestEvent` export.
+- **Breaking:** Removed (greenfield cleanup): the CookieYes, Cookiebot and Google Consent Mode adapters. Call `Talaria.analytics.optIn()` / `optOut()` from your consent tool's callback.
+- **Breaking:** Removed: `enforceDefaultLevel` and `isEnforceDefaultLevel`/`setEnforceDefaultLevel` (scoped loggers use their own level), the `includeNetworkUrlQuery` alias (use `captureRequestQueryParameters`), the `TalariaLogger` type alias (use `ScopedTalaria`), the legacy `exception_class`/`location` extra scrub, and the deprecated `ingestEvent` export.
 - Fixed: on SPA navigation the previous pageload or navigation spans were dropped, because `startNavigation()` cleared the ended spans before the async flush ran. `flush()` now snapshots the ended spans synchronously.
 - IB3 ingest control: on `ingest_blocked`, back off for `retryAfterSeconds` (15 minutes to 24 hours), log one warning and stop sending for the page. `GET /v1/sdk-config` is checked before the first send of a page load; a block is remembered in `sessionStorage` for the tab session. `forbidden_origin` permanently stops ingest for the page only.
-
+- **Breaking:** Replay and analytics no longer respond automatically to consent banners. Sites that relied on the removed adapters must forward consent decisions themselves.
+- Upgrade all `@newtalaria/*` packages together to 0.7.0.
 
 ## 0.6.1
 
