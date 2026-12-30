@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-31
+
+- Depends on `@newtalaria/core` ^0.7.0.
+
 ## 0.6.1
 
 - Fail safe (Talaria D19): `talaria source-maps upload` exits 0 with a warning when the release key is missing or invalid, Talaria is unreachable, or some maps fail, so a deploy never fails because of Talaria. Only a usage error exits non-zero (2). `uploadSourceMaps` never throws and returns `UPLOAD_OK`, `UPLOAD_INCOMPLETE` or `UPLOAD_USAGE`; `exitCodeFor` maps that to the process exit code. Error lines show at most 8 key characters.
