@@ -208,6 +208,49 @@ describe('NodeTracer request reset (W1a regression)', () => {
     }
   });
 
+  it('resends spans refused inside a 200 after resetRequestState clears ended', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      bodies.push(body);
+      const spans = (body.spans as unknown[]) ?? [];
+      const refuse = bodies.length === 1;
+      return new Response(
+        JSON.stringify(
+          refuse
+            ? {
+                acceptedCount: 0,
+                failedCount: spans.length,
+                failures: spans.map((_, index) => ({
+                  index,
+                  message: 'Ingest queue is full',
+                })),
+              }
+            : { acceptedCount: spans.length, failedCount: 0, failures: [] },
+        ),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+    try {
+      const subject = tracer();
+      const root = subject.startTransaction('GET /users', { kind: 'server' });
+      root.end();
+      subject.resetRequestState();
+      await subject.flush();
+      assert.equal(bodies.length, 1);
+
+      await subject.flush();
+      assert.equal(bodies.length, 2);
+      const names = ((bodies[1]!.spans as Array<Record<string, unknown>>) ?? []).map((s) =>
+        String(s.name),
+      );
+      assert.ok(names.includes('GET /users'), `refused root span missing: [${names.join(', ')}]`);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('sends the previous request when a new transaction starts before any flush', async () => {
     const capture = captureFetch();
     try {

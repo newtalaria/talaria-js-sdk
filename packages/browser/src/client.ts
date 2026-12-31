@@ -1622,6 +1622,7 @@ export class TalariaClient {
     }
     this.tracer = null;
     this.breadcrumbs.clear();
+    this.analyticsFacade?.disable();
     this.analyticsFacade = null;
     this.identity = null;
     this.lastAnalyticsPath = null;

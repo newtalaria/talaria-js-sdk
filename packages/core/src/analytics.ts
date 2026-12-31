@@ -363,10 +363,14 @@ export class AnalyticsFacade {
     if (!this.isEnabled()) {
       this.queue.length = 0;
       this.retry = [];
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
       return;
     }
     const transport = this.bindings.getTransport();
-    if (!transport || this.queue.length === 0) return;
+    if (!transport) return;
 
     while (this.isEnabled()) {
       const retryDue = this.retry.length > 0 && Date.now() >= this.retryAt;

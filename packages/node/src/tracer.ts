@@ -64,6 +64,11 @@ export class NodeTracer {
   private readonly queryGroups = new Map<string, RecordingSpan>();
   private root: RecordingSpan | null = null;
   private readonly ended: RecordingSpan[] = [];
+  /**
+   * Spans refused for a temporary reason after `ended` was cleared
+   * (request reset / next transaction). A later flush still sends them.
+   */
+  private readonly retryEnded: RecordingSpan[] = [];
   private flushChain: Promise<void> = Promise.resolve();
   private disabled = false;
 
@@ -74,6 +79,7 @@ export class NodeTracer {
   disable(): void {
     this.disabled = true;
     this.ended.length = 0;
+    this.retryEnded.length = 0;
   }
 
   isSampled(): boolean {
@@ -286,10 +292,26 @@ export class NodeTracer {
   }
 
   private takeReadyBatch(): PendingSpanBatch | null {
-    if (this.disabled || !shouldKeepTransaction(this.sampled, this.hasError)) {
+    if (this.disabled) {
+      this.ended.length = 0;
+      this.retryEnded.length = 0;
       return null;
     }
-    const ready = this.ended.filter((span) => span.isEnded() && !span.data.flushed);
+    const ready: RecordingSpan[] = [];
+    const seen = new Set<RecordingSpan>();
+    for (const span of this.retryEnded) {
+      if (!span.isEnded() || span.data.flushed || seen.has(span)) continue;
+      seen.add(span);
+      ready.push(span);
+    }
+    this.retryEnded.length = 0;
+    if (shouldKeepTransaction(this.sampled, this.hasError)) {
+      for (const span of this.ended) {
+        if (!span.isEnded() || span.data.flushed || seen.has(span)) continue;
+        seen.add(span);
+        ready.push(span);
+      }
+    }
     if (ready.length === 0) return null;
     const extras = {
       resource: {
@@ -321,7 +343,12 @@ export class NodeTracer {
       if (refused) {
         for (const index of refused) {
           const span = batch.ready[index]!;
-          if (takePartialRetry(span)) span.data.flushed = false;
+          if (takePartialRetry(span)) {
+            span.data.flushed = false;
+            if (!this.disabled && !this.retryEnded.includes(span)) {
+              this.retryEnded.push(span);
+            }
+          }
         }
       }
     } catch (error) {

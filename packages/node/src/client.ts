@@ -605,6 +605,7 @@ export class TalariaNodeClient {
     }
     this.flagsClient = null;
     await this.flush();
+    this.analyticsFacade?.disable();
     for (const undo of this.teardowns.splice(0)) {
       try {
         undo();
