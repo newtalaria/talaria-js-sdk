@@ -152,6 +152,10 @@ export class AnalyticsFacade {
     this.killed = true;
     this.queue.length = 0;
     this.retry = [];
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
   }
 
   identify(userId: string, traits?: Record<string, unknown>): void {

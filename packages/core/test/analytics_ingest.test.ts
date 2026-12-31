@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import {
   AnalyticsFacade,
   IdentityStore,
@@ -164,6 +164,75 @@ describe('AnalyticsFacade consent', () => {
       await analytics.flush();
       assert.equal(called, 1);
     } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('disable() clears a pending partial-refusal retry timer', async () => {
+    mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const random = mock.method(Math, 'random', () => 0);
+    let called = 0;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      called += 1;
+      return new Response(
+        JSON.stringify({
+          acceptedCount: 0,
+          failedCount: 1,
+          failures: [{ index: 0, message: 'Ingest queue is full' }],
+        }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
+    }) as typeof fetch;
+
+    try {
+      const transport = new ServerpodTransport({
+        baseUrl: 'http://localhost:8080',
+        apiKey: 'tal_test_test',
+      });
+      const identity = new IdentityStore(createMemoryStorage(), {
+        createId: () => 'id-1',
+      });
+      identity.touchSession();
+      const analytics = new AnalyticsFacade({
+        getTransport: () => transport,
+        getIdentity: () => identity,
+        getUserId: () => undefined,
+        setUser: () => undefined,
+        getReplayId: () => null,
+        getTraceId: () => null,
+        getSpanId: () => null,
+        getPlatform: () => 'javascript',
+        getRelease: () => undefined,
+        getPageContext: () => ({}),
+        mapScreenToPage: true,
+        logLabel: '@newtalaria/core',
+        onPermanentError: () => undefined,
+      });
+
+      analytics.optIn();
+      analytics.track('product_viewed');
+      await analytics.flush();
+      assert.equal(called, 1);
+
+      let flushesAfterDisable = 0;
+      const flush = analytics.flush.bind(analytics);
+      analytics.flush = (async (opts) => {
+        flushesAfterDisable += 1;
+        return flush(opts);
+      }) as typeof analytics.flush;
+
+      analytics.disable();
+      mock.timers.tick(5000);
+      for (let i = 0; i < 5; i++) await new Promise<void>((r) => setImmediate(r));
+      assert.equal(called, 1);
+      assert.equal(flushesAfterDisable, 0);
+    } finally {
+      random.mock.restore();
+      mock.timers.reset();
       globalThis.fetch = originalFetch;
     }
   });
