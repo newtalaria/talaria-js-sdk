@@ -4,6 +4,11 @@ import {
 } from './events.js';
 import { TransportError } from './ingest_error.js';
 import type { ServerpodTransport } from './serverpod.js';
+import { createId } from '../utils/id.js';
+import {
+  takePartialRetry,
+  temporaryRefusedIndexes,
+} from './partial_failure.js';
 
 /** Match PHP and Dart: 50 events or 2 seconds. */
 export const MAX_EVENT_BATCH = 50;
@@ -23,6 +28,14 @@ export class EventIngestQueue {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pauseTimer: ReturnType<typeof setTimeout> | null = null;
   private pauseUntil = 0;
+  /**
+   * Items refused for a temporary reason inside a 200, waiting for their
+   * backoff. Kept apart from `buffer` so newer events still go out.
+   */
+  private retry: IngestEventParams[] = [];
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryAt = 0;
+  private consecutivePartialRefusals = 0;
   private consecutiveRateLimitFailures = 0;
   private chain: Promise<void> = Promise.resolve();
   private disabled = false;
@@ -31,7 +44,7 @@ export class EventIngestQueue {
     private readonly send: (
       events: IngestEventParams[],
       opts?: { keepalive?: boolean },
-    ) => Promise<void>,
+    ) => Promise<unknown>,
     private readonly onError?: (error: unknown) => void,
   ) {}
 
@@ -56,13 +69,16 @@ export class EventIngestQueue {
               serviceVersion: event.serviceVersion ?? service.serviceVersion,
             }))
           : events;
-      await ingestEventBatch(transport, stamped, opts);
+      return ingestEventBatch(transport, stamped, opts);
     }, onError);
   }
 
   enqueue(event: IngestEventParams): Promise<void> {
     if (this.disabled) return Promise.resolve();
-    this.buffer.push(event);
+    // One id per enqueue, not per object: an app that queues the same
+    // object twice means two events, and the server must store both.
+    // Retries resend this queued copy, so the id stays the same.
+    this.buffer.push({ ...event, eventId: event.eventId ?? createId() });
     this.enforceBufferCap();
     if (event.keepalive || this.buffer.length >= MAX_EVENT_BATCH) {
       return this.flush({ keepalive: Boolean(event.keepalive) });
@@ -71,7 +87,19 @@ export class EventIngestQueue {
     return Promise.resolve();
   }
 
-  flush(opts?: { keepalive?: boolean }): Promise<void> {
+  /**
+   * Sends buffered events. `finalAttempt` is for an explicit flush or
+   * close: items waiting out a partial-refusal backoff get one attempt now
+   * instead of being left behind. A 429 pause is still respected.
+   */
+  flush(opts?: { keepalive?: boolean; finalAttempt?: boolean }): Promise<void> {
+    if (opts?.finalAttempt && this.retry.length > 0) {
+      this.retryAt = 0;
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
+    }
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -86,7 +114,9 @@ export class EventIngestQueue {
   disable(): void {
     this.disabled = true;
     this.buffer = [];
+    this.retry = [];
     this.pauseUntil = 0;
+    this.retryAt = 0;
     this.consecutiveRateLimitFailures = 0;
     if (this.timer) {
       clearTimeout(this.timer);
@@ -95,6 +125,10 @@ export class EventIngestQueue {
     if (this.pauseTimer) {
       clearTimeout(this.pauseTimer);
       this.pauseTimer = null;
+    }
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
     }
   }
 
@@ -108,8 +142,61 @@ export class EventIngestQueue {
   }
 
   private enforceBufferCap(): void {
-    while (this.buffer.length > MAX_EVENT_BUFFER) {
-      this.buffer.pop();
+    while (this.buffer.length + this.retry.length > MAX_EVENT_BUFFER) {
+      if (this.buffer.length > 0) this.buffer.pop();
+      else this.retry.pop();
+    }
+  }
+
+  private partialRetryWaitMs(): number {
+    this.consecutivePartialRefusals += 1;
+    const exponential =
+      DEFAULT_RATE_LIMIT_WAIT_MS * 2 ** (this.consecutivePartialRefusals - 1);
+    let waitMs = Math.min(MAX_RATE_LIMIT_PAUSE_MS, exponential);
+    waitMs += Math.random() * RATE_LIMIT_JITTER_FRACTION * waitMs;
+    return waitMs;
+  }
+
+  private schedulePartialRetry(waitMs: number): void {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    this.retryAt = Date.now() + waitMs;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      // Timers can fire a fraction of a millisecond before Date.now()
+      // reaches retryAt. The timer firing means the backoff is over;
+      // otherwise the drain would see the retry as not due and, with no
+      // timer left, the refused items would wait until a later flush.
+      this.retryAt = 0;
+      void this.flush();
+    }, waitMs);
+    this.retryTimer.unref?.();
+  }
+
+  /**
+   * Moves items the server refused for a temporary reason into `retry`.
+   * Items refused for a permanent reason, and items past
+   * MAX_PARTIAL_RETRIES, are dropped. Accepted items are never resent.
+   */
+  private holdRefused(batch: IngestEventParams[], body: unknown): void {
+    const indexes = temporaryRefusedIndexes(body, batch.length);
+    if (indexes == null || indexes.length === 0) {
+      this.consecutivePartialRefusals = 0;
+      return;
+    }
+    let held = 0;
+    for (const index of indexes) {
+      const item = batch[index]!;
+      if (takePartialRetry(item)) {
+        this.retry.push(item);
+        held += 1;
+      }
+    }
+    this.enforceBufferCap();
+    if (held > 0 && this.retryTimer == null) {
+      this.schedulePartialRetry(this.partialRetryWaitMs());
     }
   }
 
@@ -152,18 +239,28 @@ export class EventIngestQueue {
   }
 
   private async drain(opts?: { keepalive?: boolean }): Promise<void> {
-    while (this.buffer.length > 0 && !this.disabled) {
+    while (!this.disabled) {
       if (Date.now() < this.pauseUntil) {
         return;
       }
-      const batch = this.buffer.splice(0, MAX_EVENT_BATCH);
+      const retryDue = this.retry.length > 0 && Date.now() >= this.retryAt;
+      if (this.buffer.length === 0 && !retryDue) {
+        return;
+      }
+      const batch = retryDue
+        ? this.retry.splice(0, MAX_EVENT_BATCH)
+        : this.buffer.splice(0, MAX_EVENT_BATCH);
       const keepalive = opts?.keepalive ?? batch.some((event) => event.keepalive);
       try {
-        await this.send(batch, { keepalive });
+        const body = await this.send(batch, { keepalive });
         this.consecutiveRateLimitFailures = 0;
+        this.holdRefused(batch, body);
       } catch (error) {
         if (this.isRateLimited(error)) {
-          this.buffer.unshift(...batch);
+          // A refused retry batch goes back to the retry list, so its items
+          // are not mixed ahead of newer events and keep their retry count.
+          if (retryDue) this.retry.unshift(...batch);
+          else this.buffer.unshift(...batch);
           this.enforceBufferCap();
           this.scheduleRetryAfterPause(this.rateLimitWaitMs(error));
           return;

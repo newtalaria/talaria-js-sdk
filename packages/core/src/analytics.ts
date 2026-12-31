@@ -6,6 +6,10 @@ import {
   type FirstTouchAttribution,
 } from './identity.js';
 import { IngestError } from './transport/ingest_error.js';
+import {
+  takePartialRetry,
+  temporaryRefusedIndexes,
+} from './transport/partial_failure.js';
 import type { ServerpodTransport } from './transport/serverpod.js';
 import {
   ANALYTICS_DEFAULT_NAMES,
@@ -136,12 +140,22 @@ export class AnalyticsFacade {
   optOut(): void {
     this.consent = false;
     this.queue.length = 0;
+    this.retry = [];
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
   }
 
   /** Kill switch — does not persist across reload. */
   disable(): void {
     this.killed = true;
     this.queue.length = 0;
+    this.retry = [];
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
   }
 
   identify(userId: string, traits?: Record<string, unknown>): void {
@@ -203,7 +217,18 @@ export class AnalyticsFacade {
     this.bindings.setUser(null);
   }
 
-  async flush(opts?: { keepalive?: boolean }): Promise<void> {
+  async flush(opts?: {
+    keepalive?: boolean;
+    /** Explicit flush/close: try items waiting out a partial backoff once. */
+    finalAttempt?: boolean;
+  }): Promise<void> {
+    if (opts?.finalAttempt && this.retry.length > 0) {
+      this.retryAt = 0;
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
+    }
     this.flushChain = this.flushChain.then(
       () => this.flushOnce(opts),
       () => this.flushOnce(opts),
@@ -293,18 +318,70 @@ export class AnalyticsFacade {
     return event.eventId;
   }
 
+  /** Analytics events refused for a temporary reason inside a 200. */
+  private retry: IngestAnalyticsEventParams[] = [];
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryAt = 0;
+  private consecutivePartialRefusals = 0;
+
+  private holdRefused(batch: IngestAnalyticsEventParams[], body: unknown): void {
+    const indexes = temporaryRefusedIndexes(body, batch.length);
+    if (indexes == null || indexes.length === 0) {
+      this.consecutivePartialRefusals = 0;
+      return;
+    }
+    let held = 0;
+    for (const index of indexes) {
+      const item = batch[index]!;
+      if (takePartialRetry(item)) {
+        this.retry.push(item);
+        held += 1;
+      }
+    }
+    if (held > 0 && this.retryTimer == null) {
+      this.consecutivePartialRefusals += 1;
+      let waitMs = Math.min(
+        5 * 60 * 1000,
+        1000 * 2 ** (this.consecutivePartialRefusals - 1),
+      );
+      waitMs += Math.random() * 0.2 * waitMs;
+      this.retryAt = Date.now() + waitMs;
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        // Timers can fire a fraction of a millisecond before Date.now()
+        // reaches retryAt. The timer firing means the backoff is over;
+        // otherwise the drain would see the retry as not due and, with no
+        // timer left, the refused items would wait until a later flush.
+        this.retryAt = 0;
+        void this.flush();
+      }, waitMs);
+      this.retryTimer.unref?.();
+    }
+  }
+
   private async flushOnce(opts?: { keepalive?: boolean }): Promise<void> {
     if (!this.isEnabled()) {
       this.queue.length = 0;
+      this.retry = [];
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
       return;
     }
     const transport = this.bindings.getTransport();
-    if (!transport || this.queue.length === 0) return;
+    if (!transport) return;
 
-    while (this.queue.length > 0 && this.isEnabled()) {
-      const batch = this.queue.splice(0, MAX_ANALYTICS_BATCH);
+    while (this.isEnabled()) {
+      const retryDue = this.retry.length > 0 && Date.now() >= this.retryAt;
+      if (this.queue.length === 0 && !retryDue) break;
+      const batch = retryDue
+        ? this.retry.splice(0, MAX_ANALYTICS_BATCH)
+        : this.queue.splice(0, MAX_ANALYTICS_BATCH);
+      if (batch.length === 0) break;
       try {
-        await ingestAnalyticsEventBatch(transport, batch, opts);
+        const body = await ingestAnalyticsEventBatch(transport, batch, opts);
+        this.holdRefused(batch, body);
       } catch (error) {
         logRateLimited(
           `${this.bindings.logLabel}:analytics`,
@@ -315,6 +392,7 @@ export class AnalyticsFacade {
         if (parsed.isScopeOnly || parsed.isPermanent) {
           this.killed = true;
           this.queue.length = 0;
+          this.retry = [];
           this.bindings.onPermanentError(error);
         }
         return;

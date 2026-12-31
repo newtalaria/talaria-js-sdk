@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 - 2026-12-31
+
+- Fixed: when ingest answers HTTP 200 but refuses some items of a batch (for example `Ingest queue is full` while the ingest queue is full), the refused items were treated as sent and lost. The events queue now reads `failedCount` and `failures[].index` and resends only the items refused for a temporary reason, after an exponential backoff with jitter (1 s doubling to 5 min), at most 5 times per item. Permanent refusals (invalid payload, quota, paused workspace) are dropped as before, and a missing or malformed failure list keeps the old behaviour. Retries wait in the same bounded buffer (1000 events) and are dropped on `disable()`. Analytics events refused for a temporary reason are retried the same way, and spans refused for a temporary reason are sent again on a later flush.
+- Changed: every event now carries a client `eventId` (UUID), assigned once per enqueue and kept on retries, so the server acknowledges a resend without storing or billing it twice.
+- Changed: depends on `@newtalaria/core` ^0.7.1, so upgrading browser alone cannot keep core 0.7.0.
+
 ## 0.7.0 - 2026-12-31
 
 - Fixed: replay network breadcrumbs exclude Talaria ingest and relay URLs, preventing replay uploads from triggering more uploads (#20).

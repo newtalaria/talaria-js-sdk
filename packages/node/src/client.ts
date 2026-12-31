@@ -577,9 +577,9 @@ export class TalariaNodeClient {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const all = Promise.all([
-        this.eventQueue?.flush() ?? Promise.resolve(),
+        this.eventQueue?.flush({ finalAttempt: true }) ?? Promise.resolve(),
         this.tracer?.flush() ?? Promise.resolve(),
-        this.analyticsFacade?.flush() ?? Promise.resolve(),
+        this.analyticsFacade?.flush({ finalAttempt: true }) ?? Promise.resolve(),
       ]);
       const deadline = new Promise<'timeout'>((resolve) => {
         timer = setTimeout(() => resolve('timeout'), Math.max(0, limit));
@@ -605,6 +605,7 @@ export class TalariaNodeClient {
     }
     this.flagsClient = null;
     await this.flush();
+    this.analyticsFacade?.disable();
     for (const undo of this.teardowns.splice(0)) {
       try {
         undo();

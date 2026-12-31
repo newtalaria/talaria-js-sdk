@@ -238,4 +238,53 @@ describe('Tracer navigation flush (W1a regression)', () => {
       globalThis.fetch = previous;
     }
   });
+
+  it('resends spans refused inside a 200 after navigation clears ended', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const previous = globalThis.fetch;
+    let accept = false;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      bodies.push(body);
+      const spans = (body.spans as unknown[]) ?? [];
+      return new Response(
+        JSON.stringify(
+          accept
+            ? { acceptedCount: spans.length, failedCount: 0, failures: [] }
+            : {
+                acceptedCount: 0,
+                failedCount: spans.length,
+                failures: spans.map((_, index) => ({
+                  index,
+                  message: 'Ingest queue is full',
+                })),
+              },
+        ),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+    try {
+      const tracer = makeTracer(1);
+      tracer.startPageload({ name: '/first' });
+      tracer.endPageload();
+      await tracer.flush();
+      assert.equal(bodies.length, 1);
+
+      tracer.startNavigation({ name: '/second' });
+      await tracer.flush();
+      await tracer.flush();
+      const before = bodies.length;
+      assert.ok(before >= 2);
+
+      accept = true;
+      await tracer.flush();
+      assert.equal(bodies.length, before + 1);
+      const names = ((bodies[before]!.spans as Array<Record<string, unknown>>) ?? []).map((s) =>
+        String(s.name),
+      );
+      assert.ok(names.includes('/first'), `refused pageload span missing: [${names.join(', ')}]`);
+    } finally {
+      globalThis.fetch = previous;
+    }
+  });
 });

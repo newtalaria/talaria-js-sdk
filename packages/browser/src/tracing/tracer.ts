@@ -1,4 +1,8 @@
-import { logRateLimited } from '@newtalaria/core';
+import {
+  logRateLimited,
+  takePartialRetry,
+  temporaryRefusedIndexes,
+} from '@newtalaria/core';
 import type { NetworkMeta } from '../replay/hooks.js';
 import { networkUrlParts } from '../replay/hooks.js';
 import type { ServerpodTransport } from '../transport/serverpod.js';
@@ -75,6 +79,11 @@ export class Tracer {
   private readonly pendingVitals = new Map<string, WebVital>();
   private lastActivity: Date | null = null;
   private readonly ended: RecordingSpan[] = [];
+  /**
+   * Spans refused for a temporary reason after `ended` was cleared
+   * (navigation / shutdown snapshot). A later flush still sends them.
+   */
+  private readonly retryEnded: RecordingSpan[] = [];
   private flushChain: Promise<void> = Promise.resolve();
   private disabled = false;
 
@@ -85,6 +94,7 @@ export class Tracer {
   disable(): void {
     this.disabled = true;
     this.ended.length = 0;
+    this.retryEnded.length = 0;
   }
 
   setSampleRate(sampleRate: number): void {
@@ -406,6 +416,7 @@ export class Tracer {
     setCurrentSpanContext(null);
     this.pageload = null;
     this.ended.length = 0;
+    this.retryEnded.length = 0;
     this.spanCount = 0;
     this.droppedCount = 0;
   }
@@ -470,19 +481,32 @@ export class Tracer {
   private takeReadyBatch(): PendingSpanBatch | null {
     if (this.disabled) {
       this.ended.length = 0;
+      this.retryEnded.length = 0;
       return null;
     }
+    const ready: RecordingSpan[] = [];
+    const seen = new Set<RecordingSpan>();
+    for (const span of this.retryEnded) {
+      if (!span.isEnded() || span.data.flushed || seen.has(span)) continue;
+      seen.add(span);
+      ready.push(span);
+    }
+    this.retryEnded.length = 0;
+
     const keepCurrent = shouldKeepTransaction(this.sampled, this.hasError);
     const keepDocument = this.documentLoad?.sampled === true;
-    if (!keepCurrent && !keepDocument) {
-      return null;
+    if (keepCurrent || keepDocument) {
+      for (const span of this.ended) {
+        if (!span.isEnded() || span.data.flushed || seen.has(span)) continue;
+        if (span.data.name === WEB_VITAL_SPAN) {
+          if (!keepDocument) continue;
+        } else if (!keepCurrent) {
+          continue;
+        }
+        seen.add(span);
+        ready.push(span);
+      }
     }
-
-    const ready = this.ended.filter((span) => {
-      if (!span.isEnded() || span.data.flushed) return false;
-      if (span.data.name === WEB_VITAL_SPAN) return keepDocument;
-      return keepCurrent;
-    });
     if (ready.length === 0) return null;
 
     const extras = {
@@ -511,9 +535,23 @@ export class Tracer {
     if (!batch || this.disabled) return;
     const { ready, payload } = batch;
     try {
-      await ingestSpanBatch(this.options.transport, payload, {
+      const body = await ingestSpanBatch(this.options.transport, payload, {
         keepalive: opts?.keepalive,
       });
+      // Spans refused for a temporary reason inside a 200 are sent again on
+      // a later flush (at most MAX_PARTIAL_RETRIES times per span).
+      const refused = temporaryRefusedIndexes(body, ready.length);
+      if (refused) {
+        for (const index of refused) {
+          const span = ready[index]!;
+          if (takePartialRetry(span)) {
+            span.data.flushed = false;
+            if (!this.disabled && !this.retryEnded.includes(span)) {
+              this.retryEnded.push(span);
+            }
+          }
+        }
+      }
     } catch (error) {
       for (const span of ready) span.data.flushed = false;
       logRateLimited('@newtalaria/browser:v1/spans failed', '@newtalaria/browser: v1/spans failed', error);
