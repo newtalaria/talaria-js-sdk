@@ -1,3 +1,4 @@
+import { temporaryRefusedIndexes } from '@newtalaria/core';
 import type { ServerpodTransport } from './serverpod.js';
 import { isMissingBinaryRoute } from './replays.js';
 import { toBase64 } from '../utils/gzip.js';
@@ -56,6 +57,8 @@ export interface HeatmapBatchResult {
   acceptedClicks: number;
   enabled: boolean;
   snapshotRequests: string[];
+  /** Indexes in the sent batch refused for a temporary reason inside a 200. */
+  retryIndexes?: number[];
 }
 
 function serializeClick(c: HeatmapClickParams): Record<string, unknown> {
@@ -133,6 +136,7 @@ export function chunkHeatmapPageViews(
     const baseBytes = JSON.stringify(serializeHeatmapPageView(base)).length;
     let remaining = pv.clicks;
     let first = true;
+    let chunkIndex = 0;
     while (first || remaining.length > 0) {
       first = false;
       if (
@@ -153,7 +157,9 @@ export function chunkHeatmapPageViews(
         clicks += 1;
         remaining = remaining.slice(1);
       }
-      current.push({ ...base, clicks: slice });
+      const unsplit = chunkIndex === 0 && remaining.length === 0;
+      current.push(unsplit ? pv : { ...base, clicks: slice });
+      chunkIndex += 1;
       bytes += sliceBytes;
       if (remaining.length > 0) pushCurrent();
     }
@@ -162,7 +168,10 @@ export function chunkHeatmapPageViews(
   return batches;
 }
 
-export function parseHeatmapBatchResponse(raw: unknown): HeatmapBatchResult {
+export function parseHeatmapBatchResponse(
+  raw: unknown,
+  batchSize = 0,
+): HeatmapBatchResult {
   const map =
     raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const nested =
@@ -172,12 +181,18 @@ export function parseHeatmapBatchResponse(raw: unknown): HeatmapBatchResult {
   const requests = Array.isArray(nested.snapshotRequests)
     ? nested.snapshotRequests.filter((v): v is string => typeof v === 'string')
     : [];
-  return {
+  const retryIndexes =
+    batchSize > 0 ? temporaryRefusedIndexes(nested, batchSize) : null;
+  const out: HeatmapBatchResult = {
     acceptedPageViews: Number(nested.acceptedPageViews) || 0,
     acceptedClicks: Number(nested.acceptedClicks) || 0,
     enabled: nested.enabled !== false,
     snapshotRequests: requests,
   };
+  if (retryIndexes && retryIndexes.length > 0) {
+    out.retryIndexes = retryIndexes;
+  }
+  return out;
 }
 
 /**
@@ -195,7 +210,7 @@ export async function ingestHeatmapBatch(
     { pageViews: pageViews.map(serializeHeatmapPageView) },
     { keepalive: opts?.keepalive },
   );
-  return parseHeatmapBatchResponse(raw);
+  return parseHeatmapBatchResponse(raw, pageViews.length);
 }
 
 export interface HeatmapSnapshotParams {

@@ -234,4 +234,137 @@ describe('heatmap recorder', () => {
       t.restore();
     }
   });
+
+  it('retries pageviews refused for a temporary reason inside a 200 on the next tick and on hide', async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    let attempt = 0;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      calls.push({ url, body });
+      attempt += 1;
+      const payload =
+        attempt === 1
+          ? {
+              acceptedPageViews: 0,
+              acceptedClicks: 0,
+              enabled: true,
+              snapshotRequests: [],
+              failedCount: 1,
+              failures: [{ index: 0, message: 'Ingest queue is full' }],
+            }
+          : {
+              acceptedPageViews: 1,
+              acceptedClicks: 0,
+              enabled: true,
+              snapshotRequests: [],
+            };
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    let now = 1_700_000_000_000;
+    const transport = new ServerpodTransport({
+      baseUrl: 'https://ingest.test',
+      apiKey: 'tk_test',
+      sdkHeader: 'talaria-browser/0.7.1',
+    });
+    const recorder = new HeatmapRecorder({
+      headless: true,
+      isEnabled: () => true,
+      getTransport: () => transport,
+      getPageViewBase: () => ({
+        anonymousId: 'anon',
+        sessionId: 'sess',
+        url: 'https://shop.test/p',
+        path: '/p',
+        device: 'desktop',
+      }),
+      getReplayId: () => 'replay-1',
+      maskAllInputs: true,
+      onGlobalFailure: () => {},
+      now: () => now,
+    });
+    try {
+      recorder.startPageView('pv-retry', sample);
+      await recorder.flush();
+      assert.equal(calls.length, 1);
+
+      // Next flush interval resends the refused pageview even with no new activity.
+      now += 15_000;
+      recorder.tick();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(calls.length, 2);
+      const secondPvs = calls[1]!.body.pageViews as Array<Record<string, unknown>>;
+      assert.equal(secondPvs.length, 1);
+      assert.equal(secondPvs[0]!.pageViewId, 'pv-retry');
+
+      // Nothing left queued after acceptance.
+      now += 15_000;
+      recorder.tick();
+      await recorder.flush();
+      assert.equal(calls.length, 2);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('does not retry pageviews refused for a permanent reason inside a 200', async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      calls.push({ url, body });
+      return new Response(
+        JSON.stringify({
+          acceptedPageViews: 0,
+          acceptedClicks: 0,
+          enabled: true,
+          snapshotRequests: [],
+          failedCount: 1,
+          failures: [{ index: 0, message: 'Invalid pageViewId' }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    let now = 1_700_000_000_000;
+    const transport = new ServerpodTransport({
+      baseUrl: 'https://ingest.test',
+      apiKey: 'tk_test',
+      sdkHeader: 'talaria-browser/0.7.1',
+    });
+    const recorder = new HeatmapRecorder({
+      headless: true,
+      isEnabled: () => true,
+      getTransport: () => transport,
+      getPageViewBase: () => ({
+        anonymousId: 'anon',
+        sessionId: 'sess',
+        url: 'https://shop.test/p',
+        path: '/p',
+        device: 'desktop',
+      }),
+      getReplayId: () => 'replay-1',
+      maskAllInputs: true,
+      onGlobalFailure: () => {},
+      now: () => now,
+    });
+    try {
+      recorder.startPageView('pv-perm', sample);
+      await recorder.flush();
+      assert.equal(calls.length, 1);
+
+      now += 15_000;
+      recorder.tick();
+      await recorder.flush();
+      assert.equal(calls.length, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

@@ -1,4 +1,4 @@
-import { logRateLimited } from '@newtalaria/core';
+import { logRateLimited, takePartialRetry } from '@newtalaria/core';
 import { IngestError, sanitizeTelemetryUrl } from '@newtalaria/core';
 import type { ServerpodTransport } from '../transport/serverpod.js';
 import {
@@ -6,6 +6,7 @@ import {
   chunkHeatmapPageViews,
   ingestHeatmapBatch,
   uploadHeatmapSnapshot,
+  type HeatmapPageViewParams,
 } from '../transport/heatmaps.js';
 import { defaultBlockSelector } from '../replay/privacy.js';
 import { buildSelector, type SelectorElement } from './selector.js';
@@ -57,6 +58,7 @@ export class HeatmapRecorder {
   private teardowns: Array<() => void> = [];
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private nextFlushAt = Number.POSITIVE_INFINITY;
+  private readonly retryPageViews: HeatmapPageViewParams[] = [];
   private flushChain: Promise<void> = Promise.resolve();
   private observer: MutationObserver | null = null;
   private snapshotInFlight: string | null = null;
@@ -87,7 +89,7 @@ export class HeatmapRecorder {
     const now = this.now();
     this.classifier.flushAll(now);
     this.buffer.close();
-    if (this.buffer.hasPending()) void this.flush();
+    if (this.buffer.hasPending() || this.retryPageViews.length > 0) void this.flush();
     this.buffer.start(
       { ...base, url: sanitizeTelemetryUrl(base.url), pageViewId, startedAt: new Date(now) },
       sample ?? readScrollSample(),
@@ -122,7 +124,7 @@ export class HeatmapRecorder {
     if (!this.classifier.isWatchingEffects(now)) this.unwatchEffects();
     if (now >= this.nextFlushAt) {
       this.nextFlushAt = now + HEATMAP_FLUSH_MS;
-      if (this.buffer.hasPending()) void this.flush();
+      if (this.buffer.hasPending() || this.retryPageViews.length > 0) void this.flush();
     }
   }
 
@@ -142,6 +144,7 @@ export class HeatmapRecorder {
 
   disable(): void {
     this.killed = true;
+    this.retryPageViews.length = 0;
     this.buffer.clear();
     this.classifier.clear();
     this.stop();
@@ -162,13 +165,17 @@ export class HeatmapRecorder {
 
   private async flushOnce(opts?: { keepalive?: boolean }): Promise<void> {
     if (!this.active()) {
+      this.retryPageViews.length = 0;
       this.buffer.clear();
       return;
     }
     const transport = this.options.getTransport();
     if (!transport) return;
     this.buffer.setReplayId(this.options.getReplayId());
-    const pageViews = this.buffer.drain(new Date(this.now()));
+    const pageViews = [
+      ...this.retryPageViews.splice(0),
+      ...this.buffer.drain(new Date(this.now())),
+    ];
     if (pageViews.length === 0) return;
 
     const batches = chunkHeatmapPageViews(pageViews, {
@@ -181,6 +188,12 @@ export class HeatmapRecorder {
         if (!result.enabled) {
           this.disable();
           return;
+        }
+        for (const index of this.active() ? (result.retryIndexes ?? []) : []) {
+          const item = batch[index];
+          if (item && takePartialRetry(item)) {
+            this.retryPageViews.push(item);
+          }
         }
         for (const id of result.snapshotRequests) this.scheduleSnapshot(id);
       } catch (error) {
