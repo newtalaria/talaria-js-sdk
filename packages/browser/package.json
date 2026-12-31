@@ -27,7 +27,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@newtalaria/core": "^0.7.0",
+    "@newtalaria/core": "^0.7.1",
     "rrweb": "^2.0.1",
     "rrweb-snapshot": "^2.0.1",
     "web-vitals": "^6.2.2"

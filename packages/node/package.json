@@ -29,7 +29,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@newtalaria/core": "^0.7.0"
+    "@newtalaria/core": "^0.7.1"
   },
   "peerDependencies": {
     "ioredis": ">=5",
