@@ -1,4 +1,8 @@
-import { logRateLimited } from '@newtalaria/core';
+import {
+  logRateLimited,
+  takePartialRetry,
+  temporaryRefusedIndexes,
+} from '@newtalaria/core';
 import type { NetworkMeta } from '../replay/hooks.js';
 import { networkUrlParts } from '../replay/hooks.js';
 import type { ServerpodTransport } from '../transport/serverpod.js';
@@ -511,9 +515,18 @@ export class Tracer {
     if (!batch || this.disabled) return;
     const { ready, payload } = batch;
     try {
-      await ingestSpanBatch(this.options.transport, payload, {
+      const body = await ingestSpanBatch(this.options.transport, payload, {
         keepalive: opts?.keepalive,
       });
+      // Spans refused for a temporary reason inside a 200 are sent again on
+      // a later flush (at most MAX_PARTIAL_RETRIES times per span).
+      const refused = temporaryRefusedIndexes(body, ready.length);
+      if (refused) {
+        for (const index of refused) {
+          const span = ready[index]!;
+          if (takePartialRetry(span)) span.data.flushed = false;
+        }
+      }
     } catch (error) {
       for (const span of ready) span.data.flushed = false;
       logRateLimited('@newtalaria/browser:v1/spans failed', '@newtalaria/browser: v1/spans failed', error);

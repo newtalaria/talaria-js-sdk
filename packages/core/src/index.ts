@@ -241,3 +241,8 @@ export {
 
 export { FILTERED, isSensitiveKey, scrubValue, setScrubFields } from './utils/scrub.js';
 export { normalizeServiceField } from './utils/service.js';
+export {
+  temporaryRefusedIndexes,
+  takePartialRetry,
+  MAX_PARTIAL_RETRIES,
+} from './transport/partial_failure.js';

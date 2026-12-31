@@ -1,6 +1,6 @@
 {
   "name": "@newtalaria/react",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Talaria SDK for React — ErrorBoundary, Profiler, and optional React Router instrumentation",
   "type": "module",
   "main": "./dist/index.js",

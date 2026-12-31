@@ -1,6 +1,6 @@
 {
   "name": "@newtalaria/nextjs",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Talaria SDK for Next.js — client, server, and edge entrypoints",
   "type": "module",
   "main": "./dist/client/index.js",

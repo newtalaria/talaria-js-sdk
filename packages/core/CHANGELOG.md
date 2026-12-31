@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 - 2026-12-31
+
+- Fixed: when ingest answers HTTP 200 but refuses some items of a batch (for example `Ingest queue is full` while the ingest queue is full), the refused items were treated as sent and lost. The events queue now reads `failedCount` and `failures[].index` and resends only the items refused for a temporary reason, after an exponential backoff with jitter (1 s doubling to 5 min), at most 5 times per item. Permanent refusals (invalid payload, quota, paused workspace) are dropped as before, and a missing or malformed failure list keeps the old behaviour. Retries wait in the same bounded buffer (1000 events) and are dropped on `disable()`. A partial refusal does not pause newer events. An explicit `flush()` or `close()` (and page hide in the browser) makes one attempt at retries still waiting on their backoff. A retry timer that fires slightly early no longer leaves refused items waiting until a later flush. Analytics events refused for a temporary reason are retried the same way, and spans refused for a temporary reason are sent again on a later flush.
+- Changed: every event now carries a client `eventId` (UUID), assigned once per enqueue and kept on retries, so the same object queued twice is stored twice, so the server acknowledges a resend without storing or billing it twice.
+
 ## 0.7.0 - 2026-12-31
 
 - Added (K-1): `serviceName`/`serviceVersion` on event and analytics wire payloads, cleaned by `normalizeServiceField` (trim, invalid characters to `-`, max 128) so the server never rejects an event for them.

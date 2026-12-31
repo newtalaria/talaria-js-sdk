@@ -1505,12 +1505,20 @@ export class TalariaClient {
   }): Promise<void> {
 
     const keepalive = opts?.keepalive ?? false;
-    await this.eventQueue?.flush({ keepalive });
+    // An explicit flush, close or page hide makes one attempt at items
+    // waiting out a partial-refusal backoff; automatic flushes leave them.
+    const automatic =
+      opts?.reason === 'interval' ||
+      opts?.reason === 'capture' ||
+      opts?.reason === 'size' ||
+      opts?.reason === 'max_duration' ||
+      opts?.reason === 'error_clip_deadline';
+    await this.eventQueue?.flush({ keepalive, finalAttempt: !automatic });
     const spanFlush = this.tracer
       ? this.tracer.flush({ keepalive })
       : Promise.resolve();
     const analyticsFlush = Promise.all([
-      this.analyticsFacade?.flush({ keepalive }),
+      this.analyticsFacade?.flush({ keepalive, finalAttempt: !automatic }),
       this.heatmaps?.flush({ keepalive }),
     ]);
 

@@ -69,7 +69,15 @@ describe('ingest wire JSON', () => {
         },
       ]),
     );
-    assertWire(body, eventsBody);
+    // Every event carries a client eventId (UUID) so a retry of an item
+    // refused inside a 200 is deduplicated by the server.
+    const sent = (body as { events: Array<Record<string, unknown>> }).events[0]!;
+    assert.match(
+      String(sent.eventId),
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    const { eventId: _eventId, ...rest } = sent;
+    assertWire({ events: [rest] }, eventsBody);
   });
 
   it('posts spans as {"spans":[...]}', async () => {

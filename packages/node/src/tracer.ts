@@ -1,4 +1,8 @@
-import { logRateLimited } from '@newtalaria/core';
+import {
+  logRateLimited,
+  takePartialRetry,
+  temporaryRefusedIndexes,
+} from '@newtalaria/core';
 import {
   createSpanId,
   createTraceId,
@@ -310,7 +314,16 @@ export class NodeTracer {
   ): Promise<void> {
     if (!batch || this.disabled) return;
     try {
-      await ingestSpanBatch(this.options.transport, batch.payload, opts);
+      const body = await ingestSpanBatch(this.options.transport, batch.payload, opts);
+      // Spans refused for a temporary reason inside a 200 are sent again on
+      // a later flush (at most MAX_PARTIAL_RETRIES times per span).
+      const refused = temporaryRefusedIndexes(body, batch.ready.length);
+      if (refused) {
+        for (const index of refused) {
+          const span = batch.ready[index]!;
+          if (takePartialRetry(span)) span.data.flushed = false;
+        }
+      }
     } catch (error) {
       // Spans still in `ended` are retried on the next flush; spans from a
       // request that was already reset are dropped (bounded, never re-queued).

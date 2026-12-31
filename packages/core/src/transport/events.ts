@@ -11,6 +11,7 @@ import type {
 import type { ServerpodTransport } from './serverpod.js';
 import { scrubJson, scrubValue } from '../utils/scrub.js';
 import { normalizeServiceField } from '../utils/service.js';
+import { createId } from '../utils/id.js';
 
 export interface IngestEventParams {
   message: string;
@@ -40,6 +41,8 @@ export interface IngestEventParams {
   extraJson?: string;
   userAgent?: string;
   timestamp?: string;
+  /** Client event id; the queue sets it once per enqueue so retries keep it. */
+  eventId?: string;
   keepalive?: boolean;
   traceId?: string;
   spanId?: string;
@@ -48,6 +51,8 @@ export interface IngestEventParams {
 
 function serializeEvent(params: IngestEventParams): Record<string, unknown> {
   const input: Record<string, unknown> = {
+    // Stable across retries so a resend is deduplicated by the server.
+    eventId: params.eventId ?? createId(),
     message: params.message,
   };
 
